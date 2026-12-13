@@ -1,0 +1,75 @@
+{
+  "properties": {
+    "lead_id": {
+      "title": "Lead Id",
+      "type": "string"
+    },
+    "prediction_mode": {
+      "title": "Prediction Mode",
+      "type": "string"
+    },
+    "conversion_probability": {
+      "anyOf": [
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Conversion Probability"
+    },
+    "priority_score": {
+      "anyOf": [
+        {
+          "maximum": 100,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Priority Score"
+    },
+    "priority": {
+      "title": "Priority",
+      "type": "string"
+    },
+    "model_version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Model Version"
+    },
+    "validation_scope": {
+      "title": "Validation Scope",
+      "type": "string"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "lead_id",
+    "prediction_mode",
+    "priority",
+    "validation_scope"
+  ],
+  "title": "PredictionResponse",
+  "type": "object"
+}

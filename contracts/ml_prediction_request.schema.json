@@ -1,0 +1,90 @@
+{
+  "$defs": {
+    "LeadFeatures": {
+      "additionalProperties": false,
+      "properties": {
+        "lead_origin": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lead Origin"
+        },
+        "lead_source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lead Source"
+        },
+        "total_visits": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Total Visits"
+        },
+        "total_time_spent_on_website": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Total Time Spent On Website"
+        },
+        "page_views_per_visit": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Page Views Per Visit"
+        }
+      },
+      "title": "LeadFeatures",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "lead_id": {
+      "title": "Lead Id",
+      "type": "string"
+    },
+    "features": {
+      "$ref": "#/$defs/LeadFeatures"
+    }
+  },
+  "required": [
+    "lead_id",
+    "features"
+  ],
+  "title": "PredictionRequest",
+  "type": "object"
+}
