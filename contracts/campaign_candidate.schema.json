@@ -1,0 +1,138 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "lead_id": {
+      "minLength": 1,
+      "title": "Lead Id",
+      "type": "string"
+    },
+    "product_id": {
+      "minLength": 1,
+      "title": "Product Id",
+      "type": "string"
+    },
+    "segment_id": {
+      "enum": [
+        "high_priority",
+        "medium_priority",
+        "low_priority",
+        "reengagement"
+      ],
+      "title": "Segment Id",
+      "type": "string"
+    },
+    "prediction_mode": {
+      "enum": [
+        "predictive_ml",
+        "heuristic"
+      ],
+      "title": "Prediction Mode",
+      "type": "string"
+    },
+    "conversion_probability": {
+      "anyOf": [
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Conversion Probability"
+    },
+    "priority_score": {
+      "maximum": 100,
+      "minimum": 0,
+      "title": "Priority Score",
+      "type": "number"
+    },
+    "priority": {
+      "enum": [
+        "high",
+        "medium",
+        "low"
+      ],
+      "title": "Priority",
+      "type": "string"
+    },
+    "purchase_intent": {
+      "anyOf": [
+        {
+          "enum": [
+            "high",
+            "medium",
+            "low",
+            "none"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Purchase Intent"
+    },
+    "action_id": {
+      "enum": [
+        "send_email",
+        "phone_call",
+        "webinar_invite"
+      ],
+      "title": "Action Id",
+      "type": "string"
+    },
+    "channel": {
+      "enum": [
+        "email",
+        "phone"
+      ],
+      "title": "Channel",
+      "type": "string"
+    },
+    "cost_inr": {
+      "exclusiveMinimum": 0,
+      "maximum": 1000000,
+      "title": "Cost Inr",
+      "type": "number"
+    },
+    "eligible": {
+      "title": "Eligible",
+      "type": "boolean"
+    },
+    "requires_approval": {
+      "title": "Requires Approval",
+      "type": "boolean"
+    },
+    "evaluated_at": {
+      "minLength": 1,
+      "title": "Evaluated At",
+      "type": "string"
+    },
+    "policy_version": {
+      "minLength": 1,
+      "title": "Policy Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "lead_id",
+    "product_id",
+    "segment_id",
+    "prediction_mode",
+    "priority_score",
+    "priority",
+    "action_id",
+    "channel",
+    "cost_inr",
+    "eligible",
+    "requires_approval",
+    "evaluated_at",
+    "policy_version"
+  ],
+  "title": "CampaignCandidate",
+  "type": "object"
+}

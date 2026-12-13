@@ -1,0 +1,35 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "product_id": {
+      "minLength": 1,
+      "title": "Product Id",
+      "type": "string"
+    },
+    "name": {
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "price_inr": {
+      "exclusiveMinimum": 0,
+      "maximum": 10000000,
+      "title": "Price Inr",
+      "type": "number"
+    },
+    "contribution_margin_inr": {
+      "exclusiveMinimum": 0,
+      "maximum": 10000000,
+      "title": "Contribution Margin Inr",
+      "type": "number"
+    }
+  },
+  "required": [
+    "product_id",
+    "name",
+    "price_inr",
+    "contribution_margin_inr"
+  ],
+  "title": "ProductEconomics",
+  "type": "object"
+}

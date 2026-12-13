@@ -1,0 +1,80 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "budget_inr": {
+      "default": 5000.0,
+      "maximum": 100000000,
+      "minimum": 0,
+      "title": "Budget Inr",
+      "type": "number"
+    },
+    "email_capacity": {
+      "default": 140,
+      "maximum": 100000,
+      "minimum": 0,
+      "title": "Email Capacity",
+      "type": "integer"
+    },
+    "phone_capacity": {
+      "default": 35,
+      "maximum": 100000,
+      "minimum": 0,
+      "title": "Phone Capacity",
+      "type": "integer"
+    },
+    "webinar_capacity": {
+      "default": 40,
+      "maximum": 100000,
+      "minimum": 0,
+      "title": "Webinar Capacity",
+      "type": "integer"
+    },
+    "max_selected_leads": {
+      "default": 500,
+      "maximum": 100000,
+      "minimum": 0,
+      "title": "Max Selected Leads",
+      "type": "integer"
+    },
+    "campaign_horizon_days": {
+      "default": 14,
+      "maximum": 365,
+      "minimum": 1,
+      "title": "Campaign Horizon Days",
+      "type": "integer"
+    },
+    "objective_scenario": {
+      "default": "expected",
+      "enum": [
+        "pessimistic",
+        "expected",
+        "optimistic"
+      ],
+      "title": "Objective Scenario",
+      "type": "string"
+    },
+    "time_limit_seconds": {
+      "default": 10.0,
+      "exclusiveMinimum": 0,
+      "maximum": 120,
+      "title": "Time Limit Seconds",
+      "type": "number"
+    },
+    "solver_workers": {
+      "default": 1,
+      "maximum": 8,
+      "minimum": 1,
+      "title": "Solver Workers",
+      "type": "integer"
+    },
+    "random_seed": {
+      "default": 42,
+      "maximum": 2147483647,
+      "minimum": 0,
+      "title": "Random Seed",
+      "type": "integer"
+    }
+  },
+  "title": "CampaignConfig",
+  "type": "object"
+}
