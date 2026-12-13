@@ -1,0 +1,90 @@
+{
+  "$defs": {
+    "ContactEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "event_id": {
+          "minLength": 1,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "action": {
+          "enum": [
+            "send_email",
+            "phone_call",
+            "webinar_invite"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "occurred_at": {
+          "format": "date-time",
+          "title": "Occurred At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event_id",
+        "action",
+        "occurred_at"
+      ],
+      "title": "ContactEvent",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "lead_id": {
+      "minLength": 1,
+      "title": "Lead Id",
+      "type": "string"
+    },
+    "as_of": {
+      "format": "date-time",
+      "title": "As Of",
+      "type": "string"
+    },
+    "global_opt_out": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Global Opt Out"
+    },
+    "history_verified": {
+      "default": false,
+      "title": "History Verified",
+      "type": "boolean"
+    },
+    "pending_outreach": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Pending Outreach"
+    },
+    "completed_contacts": {
+      "items": {
+        "$ref": "#/$defs/ContactEvent"
+      },
+      "title": "Completed Contacts",
+      "type": "array"
+    }
+  },
+  "required": [
+    "lead_id",
+    "as_of"
+  ],
+  "title": "ContactState",
+  "type": "object"
+}
