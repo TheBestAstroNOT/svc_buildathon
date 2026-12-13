@@ -1,0 +1,237 @@
+{
+  "$defs": {
+    "HeuristicFeatures": {
+      "additionalProperties": false,
+      "properties": {
+        "purchase_intent": {
+          "anyOf": [
+            {
+              "enum": [
+                "high",
+                "medium",
+                "low",
+                "none"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Purchase Intent"
+        },
+        "engagement_level": {
+          "anyOf": [
+            {
+              "enum": [
+                "high",
+                "medium",
+                "low",
+                "none"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Engagement Level"
+        },
+        "product_suitability": {
+          "anyOf": [
+            {
+              "enum": [
+                "strong",
+                "moderate",
+                "weak",
+                "none"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Product Suitability"
+        },
+        "days_since_last_interaction": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Days Since Last Interaction"
+        },
+        "response_behavior": {
+          "anyOf": [
+            {
+              "enum": [
+                "positive",
+                "neutral",
+                "negative",
+                "no_response"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Response Behavior"
+        }
+      },
+      "title": "HeuristicFeatures",
+      "type": "object"
+    },
+    "LeadFeatures": {
+      "additionalProperties": false,
+      "properties": {
+        "lead_origin": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lead Origin"
+        },
+        "lead_source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lead Source"
+        },
+        "total_visits": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Total Visits"
+        },
+        "total_time_spent_on_website": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Total Time Spent On Website"
+        },
+        "page_views_per_visit": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Page Views Per Visit"
+        }
+      },
+      "title": "LeadFeatures",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "lead_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Lead Id",
+      "type": "string"
+    },
+    "ml_features": {
+      "$ref": "#/$defs/LeadFeatures"
+    },
+    "heuristic_features": {
+      "$ref": "#/$defs/HeuristicFeatures"
+    },
+    "ml_context_compatible": {
+      "default": false,
+      "title": "Ml Context Compatible",
+      "type": "boolean"
+    },
+    "lifecycle_status": {
+      "default": "prospect",
+      "enum": [
+        "prospect",
+        "converted",
+        "closed_lost"
+      ],
+      "title": "Lifecycle Status",
+      "type": "string"
+    },
+    "email_consent": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Email Consent"
+    },
+    "phone_consent": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Phone Consent"
+    },
+    "product_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Product Id"
+    }
+  },
+  "required": [
+    "lead_id"
+  ],
+  "title": "HybridLead",
+  "type": "object"
+}
