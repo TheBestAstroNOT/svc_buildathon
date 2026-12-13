@@ -44,8 +44,11 @@ def compose(body: Compose, db: DB):
         product = target["product_uuid"]
         if target["channel"].upper() != "EMAIL":
             raise HTTPException(409, "Allocation is not email")
-        db.one("campaigns", campaign_uuid=campaign, status="APPROVED")
-    if not product or not lead["marketing_consent"]:
+    if (
+        not product
+        or not lead["marketing_consent"]
+        or lead["status"] in ("CONVERTED", "LOST")
+    ):
         raise HTTPException(409, "Product and active marketing consent required")
     copy = draft(
         db,
@@ -84,6 +87,15 @@ def check_message(db, row):
     lead = db.one("leads", lead_uuid=row["lead_uuid"])
     if not lead["marketing_consent"] or lead["status"] in ("CONVERTED", "LOST"):
         raise HTTPException(409, "Lead ineligible")
+    if (
+        row.get("approved_at")
+        and lead.get("consent_updated_at")
+        and (
+            datetime.fromisoformat(lead["consent_updated_at"])
+            > datetime.fromisoformat(row["approved_at"])
+        )
+    ):
+        raise HTTPException(409, "Consent changed since approval")
     if not row["is_test"] or row["channel"] != "EMAIL" or not row["subject"]:
         raise HTTPException(409, "Only test emails supported")
     product = lead["product_uuid"]
@@ -135,11 +147,14 @@ def schedule(uid: UUID, at: AwareDatetime, db: DB):
     db.require(owner=True)
     if at <= now():
         raise HTTPException(422, "Choose a future instant")
+    row = db.one("followups", followup_uuid=uid, status="APPROVED")
+    check_message(db, row)
     result = db.update(
         "followups",
         {"scheduled_at": at.isoformat(), "status": "SCHEDULED"},
         followup_uuid=f"eq.{uid}",
         status="eq.APPROVED",
+        updated_at="eq." + row["updated_at"],
         is_test="eq.true",
     )
     db.audit("SCHEDULED", "followups", uid)
@@ -168,19 +183,25 @@ def dispatch(db: Workspace, job):
         raise RuntimeError("Test dispatch is disabled or not configured")
     recipient = TypeAdapter(EmailStr).validate_python(settings.test_email_recipient)
     uid = job["followup_uuid"]
-    row = db.update(
-        "followups",
-        {
-            "status": "SENDING",
-            "claimed_at": now().isoformat(),
-            "attempts": job["attempts"] + 1,
-        },
-        followup_uuid="eq." + uid,
-        status="eq.SCHEDULED",
-        updated_at="eq." + job["updated_at"],
-        scheduled_at="lte." + now().isoformat(),
-        is_test="eq.true",
-    )
+    try:
+        row = db.update(
+            "followups",
+            {
+                "status": "SENDING",
+                "claimed_at": now().isoformat(),
+                "attempts": job["attempts"] + 1,
+            },
+            followup_uuid="eq." + uid,
+            status="eq.SCHEDULED",
+            updated_at="eq." + job["updated_at"],
+            scheduled_at="lte." + now().isoformat(),
+            is_test="eq.true",
+        )
+    except HTTPException as exc:
+        # Only a failed claim can safely be skipped as a competing worker.
+        if exc.status_code == 409:
+            return None
+        raise
     filters = {"followup_uuid": "eq." + uid, "status": "eq.SENDING"}
     try:
         db.one(
@@ -201,7 +222,14 @@ def dispatch(db: Workspace, job):
         check_message(db, row)
     except HTTPException as e:
         if e.status_code >= 500:
-            raise
+            return db.update(
+                "followups",
+                {
+                    "status": "FAILED",
+                    "failure_reason": "Eligibility unavailable. Email not submitted.",
+                },
+                **filters,
+            )
         return db.update(
             "followups",
             {"status": "CANCELLED", "failure_reason": "Eligibility check failed"},
@@ -222,7 +250,7 @@ def dispatch(db: Workspace, job):
                 "text": row["body"],
             },
         )
-        if 400 <= response.status_code < 500:
+        if 400 <= response.status_code < 500 and response.status_code not in (408, 409):
             return db.update(
                 "followups",
                 {
@@ -266,7 +294,7 @@ def run_due(*, business_uuid: UUID | None = None, followup_uuid: UUID | None = N
         "status": "eq.SCHEDULED",
         "is_test": "eq.true",
         "scheduled_at": "lte." + now().isoformat(),
-        "order": "scheduled_at",
+        "order": "scheduled_at,followup_uuid",
         "limit": 25,
     }
     if followup_uuid is not None:
@@ -283,8 +311,8 @@ def run_due(*, business_uuid: UUID | None = None, followup_uuid: UUID | None = N
         ):
             raise RuntimeError("Unexpected job outside the requested scope")
         db = Workspace(job["business_uuid"], job["approved_by"], "OWNER")
-        try:
-            result = dispatch(db, job)
+        result = dispatch(db, job)
+        if result is not None:
             db.insert(
                 "audit_logs",
                 {
@@ -307,9 +335,6 @@ def run_due(*, business_uuid: UUID | None = None, followup_uuid: UUID | None = N
                         "source_reference": result["provider_message_id"],
                     },
                 )
-        except HTTPException as exc:
-            if exc.status_code != 409:
-                raise
 
 
 if __name__ == "__main__":

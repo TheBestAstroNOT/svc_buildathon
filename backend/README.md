@@ -7,9 +7,11 @@ Python 3.11, FastAPI, HTTPX, Pydantic, Google GenAI, scikit-learn TF-IDF, PyPDF 
 py -3.11 -m venv .venv
 .venv\Scripts\python.exe -m pip install -r backend\requirements.txt
 
+# Run the backend suite from the root
+.venv\Scripts\python.exe -m pytest -q backend/tests
+
 # Development
 Set-Location backend
-../.venv/Scripts/python.exe -m pytest -q
 ../.venv/Scripts/python.exe -m app.demo
 ../.venv/Scripts/python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
@@ -26,6 +28,8 @@ See [the settings definition](app/config.py). Keep credentials out of Git and cl
 3. Set X-Business-UUID on each workspace request. Every protected request checks the access token and active membership. The server uses an explicitly scoped service role for workspace operations. Viewers can read, editors can modify CRM data, and owners manage knowledge, generate grounded copy and approve communications.
 4. Use POST /api/v1/leads/import/preview with JSON containing csv_text. Send the same CSV to /confirm to recheck contacts and insert accepted rows. The importer skips possible duplicates, never updates existing consent and accepts at most 1,000 rows. Concurrent imports are not serialized.
 5. GET /api/v1/analytics/overview?origin=DEMO selects fictional campaign outcomes. The lead funnel and follow-up counts apply to the whole workspace. Unknown costs and undefined conversion rates remain null.
+
+GET /api/v1/analytics/campaigns returns a comparison across campaigns. The origin filter applies to recorded outcomes and to interaction counts on the overview. It defaults to OBSERVED. Budgets and allocations are workspace plans. An unallocated campaign has a null estimated cost. PATCH requests for products and the current business accept just the changed fields.
 
 ## Demo data
 
@@ -57,6 +61,10 @@ The local Gemini configuration uses `gemini-3.1-flash-lite` with the Google GenA
 To test as an owner, select a product from GET /api/v1/products and send POST /api/v1/content/generate with product_uuid, platform, content_type and objective. Each successful request saves a new draft. GET /api/v1/content/calendar returns the draft, quality_report and source_references. References identify retrieved context by document UUID, title, version and character offset. They do not prove that every generated claim is supported.
 
 Retrieval splits documents into overlapping excerpts and ranks them using TF-IDF. For the current catalog, lines for unrelated products are excluded before ranking. No matches means generation uses only the supplied brand and product context. Always check claims manually before scheduling.
+
+Owners can PATCH /api/v1/content/{uid} with title and content, using the calendar row's updated_at as the reviewed_at query parameter. Editing clears the schedule and returns the post to DRAFT. Scheduling rechecks pricing. Campaign-linked generation and scheduling require an APPROVED or ACTIVE campaign with an allocation for that product.
+
+Follow-up scheduling and dispatch reject approvals that predate the latest consent decision. A failed eligibility lookup before contacting Resend can mark a job FAILED. Ambiguous provider responses including HTTP 408 and 409 retain the SENDING lock. Investigate before any manual retry. Audit and interaction write conflicts after dispatch surface as errors.
 
 - Configure GEMINI_API_KEY and GEMINI_MODEL for generation. POST /api/v1/knowledge/upload accepts raw octet-stream bytes plus title and kind query parameters. Use approved, non-sensitive material only. The latest 20 ready documents feed TF-IDF retrieval. Email and phone redaction is best effort. Claim checks are heuristics and require human review.
 - Owner review uses the draft's updated_at as reviewed_at. Edits invalidate approval. Schedule with a timezone-aware future instant. Social scheduling only stores calendar entries.

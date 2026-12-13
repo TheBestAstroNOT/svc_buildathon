@@ -185,9 +185,14 @@ def guard(text, price=None):
         re.IGNORECASE,
     ):
         flags.append("Verify course outcomes against approved sources")
-    for number in re.findall(
-        r"(?:₹|INR|Rs\.?)\s*([\d,]+(?:\.\d+)?)", text, re.IGNORECASE
+    currency = r"(?:₹|\bINR|\bRs\.?|\brupees?\b)"
+    amount = r"(\d+(?:,\d+)*(?:\.\d+)?)"
+    for prefix, suffix in re.findall(
+        rf"{currency}\s*{amount}|{amount}\s*(?:INR\b|rupees?\b|Rs\b|₹)",
+        text,
+        re.IGNORECASE,
     ):
+        number = prefix or suffix
         try:
             ok = price is not None and Decimal(number.replace(",", "")) == Decimal(
                 str(price)
@@ -218,6 +223,21 @@ def classify(body: Reply, db: DB):
     )
 
 
+def allocated_campaign(db, campaign, product):
+    row = db.one("campaigns", campaign_uuid=campaign)
+    if row["status"] not in ("APPROVED", "ACTIVE") or not db.rows(
+        "campaign_targets",
+        campaign_uuid=f"eq.{campaign}",
+        product_uuid=f"eq.{product}",
+        select="target_uuid",
+        limit=1,
+    ):
+        raise HTTPException(
+            409, "Product must be allocated to an approved or active campaign"
+        )
+    return row
+
+
 def draft(db, brief):
     db.require(owner=True)
     profile = db.one("business_profiles")
@@ -233,8 +253,8 @@ def draft(db, brief):
         },
     }
     if brief.campaign_uuid:
-        context["campaign_objective"] = db.one(
-            "campaigns", campaign_uuid=brief.campaign_uuid
+        context["campaign_objective"] = allocated_campaign(
+            db, brief.campaign_uuid, brief.product_uuid
         )["objective"]
     sources = retrieve(
         product["name"] + " " + brief.objective,
@@ -279,6 +299,32 @@ def calendar(db: DB):
     return db.rows("content_posts", order="scheduled_at.asc.nullslast,post_uuid")
 
 
+def review_post(db, post, title, content):
+    product = post["product_uuid"]
+    price = (
+        db.one("products", product_uuid=product, is_active="true")["price"]
+        if product
+        else None
+    )
+    return guard((title or "") + " " + content, price)
+
+
+@router.patch("/content/{uid}")
+def edit_post(uid: UUID, body: Copy, reviewed_at: AwareDatetime, db: DB):
+    db.require(owner=True)
+    post = db.one("content_posts", post_uuid=uid)
+    report = review_post(db, post, body.title, body.content)
+    result = db.update(
+        "content_posts",
+        dict(body.data(), quality_report=report, status="DRAFT", scheduled_at=None),
+        post_uuid=f"eq.{uid}",
+        status="in.(DRAFT,SCHEDULED)",
+        updated_at="eq." + reviewed_at.isoformat(),
+    )
+    db.audit("UPDATED", "content_posts", uid)
+    return result
+
+
 @router.post("/content/{uid}/schedule")
 def schedule_post(uid: UUID, at: AwareDatetime, db: DB):
     from datetime import datetime
@@ -287,12 +333,25 @@ def schedule_post(uid: UUID, at: AwareDatetime, db: DB):
     if at <= datetime.now(UTC):
         raise HTTPException(422, "Choose a future instant")
     post = db.one("content_posts", post_uuid=uid)
-    if not post["quality_report"] or post["quality_report"].get("flags") != []:
+    if post["campaign_uuid"]:
+        allocated_campaign(db, post["campaign_uuid"], post["product_uuid"])
+    report = review_post(db, post, post["title"], post["content"])
+    if (
+        report["flags"]
+        or not post["quality_report"]
+        or post["quality_report"].get("flags") != []
+    ):
         raise HTTPException(409, "Resolve quality flags first")
-    return db.update(
+    result = db.update(
         "content_posts",
-        {"status": "SCHEDULED", "scheduled_at": at.isoformat()},
+        {
+            "status": "SCHEDULED",
+            "scheduled_at": at.isoformat(),
+            "quality_report": report,
+        },
         post_uuid=f"eq.{uid}",
         status="in.(DRAFT,SCHEDULED)",
         updated_at="eq." + post["updated_at"],
     )
+    db.audit("SCHEDULED", "content_posts", uid)
+    return result

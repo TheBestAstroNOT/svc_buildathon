@@ -1,6 +1,6 @@
 """Model and optimiser implementations are injected at app.state, never synthesized."""
 
-from collections import Counter
+from collections import Counter, defaultdict
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
@@ -105,8 +105,18 @@ class Batch(Input):
 def batch(body: Batch, db: DB, request: Request):
     db.require()
     predictions = []
-    for uid in dict.fromkeys(body.lead_uuids):
-        features = snapshot(db.one("leads", lead_uuid=uid))
+    ids = list(dict.fromkeys(map(str, body.lead_uuids)))
+    rows = db.rows(
+        "leads",
+        select="lead_uuid," + ",".join(Features.model_fields),
+        lead_uuid="in.(" + ",".join(ids) + ")",
+        order="lead_uuid",
+    )
+    by_id = {r["lead_uuid"]: r for r in rows}
+    if set(ids) - by_id.keys():
+        raise HTTPException(404, "Lead not found in this workspace")
+    for uid in ids:
+        features = snapshot(by_id[uid])
         result = invoke(
             request,
             "predictor",
@@ -137,7 +147,10 @@ def campaigns(db: DB):
 def optimise(uid: UUID, db: DB, request: Request):
     db.require()
     campaign = db.one("campaigns", campaign_uuid=uid, status="DRAFT")
-    products = {p["product_uuid"]: p for p in db.rows("products", is_active="eq.true")}
+    products = {
+        p["product_uuid"]: p
+        for p in db.rows("products", is_active="eq.true", order="product_uuid")
+    }
     leads = {
         r["lead_uuid"]: r
         for r in db.rows(
@@ -155,11 +168,14 @@ def optimise(uid: UUID, db: DB, request: Request):
     candidates = {}
     for lid, r in leads.items():
         pred = latest.get(lid)
-        if (
-            pred
-            and pred["prediction_mode"] == "MODEL"
-            and snapshot(r) == snapshot(pred["feature_snapshot"])
-        ):
+        if not pred or pred["prediction_mode"] != "MODEL":
+            continue
+        try:
+            previous = snapshot(pred["feature_snapshot"])
+        except (KeyError, TypeError, ValidationError):
+            # Incomplete historic snapshots cannot establish score freshness.
+            continue
+        if snapshot(r) == previous:
             candidates[lid] = {
                 "lead_uuid": lid,
                 "product_uuid": r["product_uuid"],
@@ -223,7 +239,17 @@ def targets(uid: UUID, db: DB):
 
 class Event(Input):
     target_uuid: UUID | None = None
-    event_kind: Literal["CONTACTED", "REPLIED", "CONVERTED", "COST", "OPTED_OUT"]
+    event_kind: Literal[
+        "CONTACTED",
+        "DELIVERED",
+        "OPENED",
+        "CLICKED",
+        "REPLIED",
+        "CONVERTED",
+        "COST",
+        "BOUNCED",
+        "OPTED_OUT",
+    ]
     amount: Money | None = None
     origin: Origin
     deduplication_key: Text
@@ -289,9 +315,20 @@ def metrics(events):
     }
 
 
+def campaign_report(campaign, plan, events, origin):
+    return {
+        "origin": origin,
+        "budget": campaign["budget"],
+        "targets": len(plan),
+        "estimated_cost": str(sum(Decimal(str(t["estimated_cost"])) for t in plan))
+        if plan
+        else None,
+        "outcomes": metrics(events),
+    }
+
+
 @router.get("/campaigns/{uid}/performance")
 def performance(uid: UUID, db: DB, origin: Origin = "OBSERVED"):
-    plan = targets(uid, db)
     campaign = db.one("campaigns", campaign_uuid=uid)
     events = db.rows(
         "campaign_events",
@@ -299,13 +336,33 @@ def performance(uid: UUID, db: DB, origin: Origin = "OBSERVED"):
         origin="eq." + origin,
         order="event_uuid",
     )
-    return {
-        "origin": origin,
-        "budget": campaign["budget"],
-        "targets": len(plan),
-        "estimated_cost": str(sum(Decimal(str(t["estimated_cost"])) for t in plan)),
-        "outcomes": metrics(events),
-    }
+    return campaign_report(campaign, targets(uid, db), events, origin)
+
+
+@router.get("/analytics/campaigns")
+def campaign_breakdown(db: DB, origin: Origin = "OBSERVED"):
+    """Compare workspace plans with outcomes from a single event origin."""
+    plans, events = defaultdict(list), defaultdict(list)
+    for target in db.rows(
+        "campaign_targets", select="campaign_uuid,estimated_cost", order="target_uuid"
+    ):
+        plans[target["campaign_uuid"]].append(target)
+    for event in db.rows(
+        "campaign_events",
+        select="campaign_uuid,target_uuid,event_kind,amount",
+        origin="eq." + origin,
+        order="event_uuid",
+    ):
+        events[event["campaign_uuid"]].append(event)
+    reports = []
+    for campaign in db.rows(
+        "campaigns", select="campaign_uuid,name,status,budget", order="campaign_uuid"
+    ):
+        uid = campaign["campaign_uuid"]
+        reports.append(
+            {**campaign, **campaign_report(campaign, plans[uid], events[uid], origin)}
+        )
+    return reports
 
 
 @router.get("/analytics/overview")
@@ -321,5 +378,14 @@ def overview(db: DB, origin: Origin = "OBSERVED"):
             for f in db.rows("followups", select="status", order="followup_uuid")
         ),
         "event_origin": origin,
+        "interactions_by_kind": Counter(
+            row["kind"]
+            for row in db.rows(
+                "interactions",
+                select="kind",
+                origin="eq." + origin,
+                order="interaction_uuid",
+            )
+        ),
         "outcomes": metrics(events),
     }

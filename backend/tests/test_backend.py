@@ -261,6 +261,9 @@ def test_one_job_only(monkeypatch):
     with pytest.raises(RuntimeError):
         followups.run_due(business_uuid=B, followup_uuid=U)
     send.assert_called_once()
+    save.side_effect = HTTPException(409, "Audit conflict")
+    with pytest.raises(HTTPException, match="Audit conflict"):
+        followups.run_due(business_uuid=B, followup_uuid=L)
 
 
 @pytest.mark.parametrize(
@@ -271,6 +274,10 @@ def test_one_job_only(monkeypatch):
         ("timeout", "SENDING"),
         ("accepted", "SENT"),
         ("rejected", "FAILED"),
+        ("consent_renewed", "CANCELLED"),
+        ("preflight_error", "FAILED"),
+        ("provider_conflict", "SENDING"),
+        ("claim_lost", None),
     ],
 )
 def test_dispatch(scenario, status, owner, monkeypatch):
@@ -280,6 +287,7 @@ def test_dispatch(scenario, status, owner, monkeypatch):
         "attempts": 0,
         "updated_at": "2026-12-14T00:00:00Z",
         "approved_by": U,
+        "approved_at": "2026-12-14T00:00:00Z",
         "is_test": True,
         "channel": "EMAIL",
         "subject": "Test",
@@ -291,6 +299,8 @@ def test_dispatch(scenario, status, owner, monkeypatch):
     def update(table, data, **filters):
         if data.get("status") == "SENDING":
             assert filters["status"] == "eq.SCHEDULED"
+            if scenario == "claim_lost":
+                raise HTTPException(409, "Already claimed")
         row.update(data)
         return row
 
@@ -298,18 +308,23 @@ def test_dispatch(scenario, status, owner, monkeypatch):
     owner.rows = lambda *a, **kw: [{}] if scenario == "cooldown" else []
     owner.one = lambda *a, **kw: {
         "marketing_consent": scenario != "optout",
+        "consent_updated_at": "2026-12-15T00:00:00Z"
+        if scenario == "consent_renewed"
+        else "2026-12-01T00:00:00Z",
         "status": "NEW",
         "product_uuid": None,
     }
+    if scenario == "preflight_error":
+        owner.one = Mock(side_effect=HTTPException(502, "unavailable"))
 
     def send(url, **kwargs):
         assert kwargs["json"]["to"] == ["test@example.com"]
         assert kwargs["headers"]["Idempotency-Key"] == L
         if scenario == "timeout":
             raise httpx.ReadTimeout("timeout")
-        assert scenario in ("accepted", "rejected")
+        assert scenario in ("accepted", "rejected", "provider_conflict")
         return httpx.Response(
-            200 if scenario == "accepted" else 422,
+            {"accepted": 200, "rejected": 422, "provider_conflict": 409}[scenario],
             json={"id": "fixture"},
             request=httpx.Request("POST", url),
         )
@@ -320,7 +335,11 @@ def test_dispatch(scenario, status, owner, monkeypatch):
     monkeypatch.setattr(settings, "resend_api_key", SecretStr("fake"))
     monkeypatch.setattr(settings, "scheduler_enabled", True)
     monkeypatch.setattr(settings, "email_test_mode", True)
-    assert followups.dispatch(owner, row)["status"] == status
+    result = followups.dispatch(owner, row)
+    if scenario == "claim_lost":
+        assert result is None
+    else:
+        assert result["status"] == status
 
 
 @pytest.mark.parametrize(
@@ -330,6 +349,7 @@ def test_dispatch(scenario, status, owner, monkeypatch):
         ("budget", 422),
         ("foreign", 422),
         ("stale", 409),
+        ("incomplete", 409),
         ("duplicate", 422),
     ],
 )
@@ -341,6 +361,8 @@ def test_optimiser(case, expected, owner, monkeypatch):
         "prediction_mode": "MODEL",
         "feature_snapshot": dict(features, total_visits=5 if case == "stale" else 4),
     }
+    if case == "incomplete":
+        prediction["feature_snapshot"].pop("lead_origin")
     owner.one = lambda *a, **kw: {"budget": "20"}
     owner.rows = lambda table, **kw: {
         "products": [{"product_uuid": P, "contribution_margin": 100}],
@@ -393,3 +415,92 @@ def test_approval(owner):
     owner.role = "OWNER"
     assert client.post(path, params=params).status_code == 200
     assert owner.update.call_args.kwargs["updated_at"].startswith("eq.2026-12-14")
+
+
+def test_partial_edits(owner):
+    owner.update = Mock(side_effect=lambda table, data, **kw: data)
+    path = f"/api/v1/products/{P}"
+    for change in [{"price": "99.90"}, {"is_active": False}, {"description": None}]:
+        assert client.patch(path, json=change).json() == change
+    for change in [{"price": None}, {"name": " "}, {"business_uuid": B}]:
+        assert client.patch(path, json=change).status_code == 422
+    assert client.post("/api/v1/products", json={"name": "Demo"}).status_code == 422
+    profile = {"brand_voice": "Friendly"}
+    assert client.patch("/api/v1/businesses/current", json=profile).json() == profile
+
+
+def test_batch_checks_scope_before_scoring(owner, monkeypatch):
+    owner.rows = Mock(return_value=[dict(crm.Features().model_dump(), lead_uuid=L)])
+    engine = Mock()
+    monkeypatch.setattr(app.state, "predictor", engine, raising=False)
+    res = client.post("/api/v1/predictions/batch", json={"lead_uuids": [L, L, U]})
+    assert res.status_code == 404
+    engine.assert_not_called()
+    owner.rows.assert_called_once()
+    assert owner.rows.call_args.kwargs["lead_uuid"] == f"in.({L},{U})"
+
+
+def test_edit_and_recheck_scheduled_copy(owner):
+    post = {
+        "product_uuid": P,
+        "campaign_uuid": None,
+        "title": "Demo",
+        "content": "999 INR",
+        "quality_report": {"flags": []},
+        "updated_at": "2026-12-14T00:00:00Z",
+    }
+    owner.one = lambda table, **kw: (
+        post if table == "content_posts" else {"price": 9999}
+    )
+    owner.update = Mock(side_effect=lambda table, data, **kw: data)
+    owner.audit = Mock()
+    path = f"/api/v1/content/{P}"
+    assert (
+        client.post(
+            path + "/schedule", params={"at": "2099-01-01T00:00:00Z"}
+        ).status_code
+        == 409
+    )
+    owner.update.assert_not_called()
+    result = client.patch(
+        path,
+        params={"reviewed_at": post["updated_at"]},
+        json={"title": "Demo", "content": "9,999 rupees"},
+    ).json()
+    assert result["status"] == "DRAFT" and result["scheduled_at"] is None
+    assert result["quality_report"]["flags"] == []
+    assert "updated_at" in owner.update.call_args.kwargs
+
+
+def test_unallocated_copy_blocked(owner):
+    owner.one = Mock(return_value={"status": "APPROVED"})
+    owner.rows = Mock(return_value=[])
+    with pytest.raises(HTTPException) as exc:
+        marketing.allocated_campaign(owner, B, P)
+    assert exc.value.status_code == 409
+    assert owner.rows.call_args.kwargs["product_uuid"] == "eq." + P
+
+
+def test_demo_reports_reconcile(owner):
+    data = demo.fixtures()
+
+    def rows(table, **kw):
+        if table in ("campaign_events", "interactions"):
+            return [r for r in data[table] if "eq." + r["origin"] == kw["origin"]]
+        return data[table]
+
+    owner.rows = rows
+    reports = client.get("/api/v1/analytics/campaigns?origin=DEMO").json()
+    overview = client.get("/api/v1/analytics/overview?origin=DEMO").json()
+    assert len(reports) == 6
+    assert sum(r["outcomes"]["contacted"] for r in reports) == 428
+    assert sum(r["outcomes"]["converted_among_contacted"] for r in reports) == 43
+    assert sum(
+        Decimal(r["outcomes"]["recorded_revenue"] or 0) for r in reports
+    ) == Decimal(overview["outcomes"]["recorded_revenue"])
+    assert sum(overview["interactions_by_kind"].values()) == len(data["interactions"])
+    assert all(r["estimated_cost"] is None for r in reports if not r["targets"])
+    assert all(
+        r["outcomes"]["recorded_cost"] is None
+        for r in client.get("/api/v1/analytics/campaigns").json()
+    )

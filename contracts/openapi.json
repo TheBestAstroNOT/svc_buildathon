@@ -256,7 +256,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Product"
+                "$ref": "#/components/schemas/ProductPatch"
               }
             }
           }
@@ -1092,6 +1092,82 @@
         }
       }
     },
+    "/api/v1/content/{uid}": {
+      "patch": {
+        "tags": [
+          "Knowledge and content"
+        ],
+        "summary": "Edit Post",
+        "operationId": "edit_post_api_v1_content__uid__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Uid"
+            }
+          },
+          {
+            "name": "reviewed_at",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "title": "Reviewed At"
+            }
+          },
+          {
+            "name": "x-business-uuid",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "X-Business-Uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Copy"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/content/{uid}/schedule": {
       "post": {
         "tags": [
@@ -1731,6 +1807,68 @@
         }
       }
     },
+    "/api/v1/analytics/campaigns": {
+      "get": {
+        "tags": [
+          "Intelligence and campaigns"
+        ],
+        "summary": "Campaign Breakdown",
+        "description": "Compare workspace plans with outcomes from a single event origin.",
+        "operationId": "campaign_breakdown_api_v1_analytics_campaigns_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "origin",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "OBSERVED",
+                "DEMO",
+                "TEST"
+              ],
+              "type": "string",
+              "default": "OBSERVED",
+              "title": "Origin"
+            }
+          },
+          {
+            "name": "x-business-uuid",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "X-Business-Uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/analytics/overview": {
       "get": {
         "tags": [
@@ -2295,9 +2433,6 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "name"
-        ],
         "title": "Business"
       },
       "Campaign": {
@@ -2435,9 +2570,13 @@
             "type": "string",
             "enum": [
               "CONTACTED",
+              "DELIVERED",
+              "OPENED",
+              "CLICKED",
               "REPLIED",
               "CONVERTED",
               "COST",
+              "BOUNCED",
               "OPTED_OUT"
             ],
             "title": "Event Kind"
@@ -2785,6 +2924,68 @@
           "cost_basis"
         ],
         "title": "Product"
+      },
+      "ProductPatch": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Price"
+          },
+          "variable_cost": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Variable Cost"
+          },
+          "cost_basis": {
+            "type": "string",
+            "enum": [
+              "ESTIMATED",
+              "ACTUAL"
+            ],
+            "title": "Cost Basis"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ProductPatch"
       },
       "Reply": {
         "properties": {

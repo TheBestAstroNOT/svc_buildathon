@@ -14,8 +14,10 @@ from pydantic import (
     Field,
     ValidationError,
     field_validator,
+    with_config,
 )
 from rapidfuzz.fuzz import ratio
+from typing_extensions import TypedDict
 
 from .database import DB, Identity, call
 
@@ -35,13 +37,24 @@ class Input(BaseModel):
         return self.model_dump(mode="json", exclude_unset=True)
 
 
-class Business(Input):
+@with_config(Input.model_config)
+class Business(TypedDict, total=False):
     name: Text
-    description: Text | None = None
-    industry: Text | None = None
-    target_audience: Text | None = None
-    brand_voice: Text | None = None
-    business_objective: Text | None = None
+    description: Text | None
+    industry: Text | None
+    target_audience: Text | None
+    brand_voice: Text | None
+    business_objective: Text | None
+
+
+@with_config(Input.model_config)
+class ProductPatch(TypedDict, total=False):
+    name: Text
+    price: Money
+    variable_cost: Money
+    cost_basis: Literal["ESTIMATED", "ACTUAL"]
+    description: Text | None
+    is_active: bool
 
 
 class Product(Input):
@@ -120,9 +133,7 @@ def businesses(auth: Identity):
 @router.patch("/businesses/current")
 def edit_business(body: Business, db: DB):
     db.require(owner=True)
-    return db.update(
-        "business_profiles", body.data(), business_uuid="eq." + db.business
-    )
+    return db.update("business_profiles", body, business_uuid="eq." + db.business)
 
 
 @router.get("/products")
@@ -136,8 +147,9 @@ def create_product(body: Product, db: DB):
 
 
 @router.patch("/products/{uid}")
-def edit_product(uid: UUID, body: Product, db: DB):
-    return db.update("products", body.data(), product_uuid=f"eq.{uid}")
+def edit_product(uid: UUID, body: ProductPatch, db: DB):
+    changes = {k: str(v) if isinstance(v, Decimal) else v for k, v in body.items()}
+    return db.update("products", changes, product_uuid=f"eq.{uid}")
 
 
 @router.get("/leads")
