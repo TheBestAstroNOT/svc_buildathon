@@ -1,4 +1,4 @@
-﻿from typing import Literal
+from typing import Literal
 
 from pydantic import (
     BaseModel,
@@ -68,7 +68,7 @@ class CampaignConfig(StrictSchema):
     )
 
     solver_workers: int = Field(
-        default=1,
+        default=8,
         ge=1,
         le=8,
     )

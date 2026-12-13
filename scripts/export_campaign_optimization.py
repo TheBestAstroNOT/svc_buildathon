@@ -1,4 +1,4 @@
-﻿import json
+import json
 import hashlib
 
 from pathlib import Path
@@ -244,7 +244,7 @@ def main():
         campaign_horizon_days=14,
         objective_scenario="expected",
         time_limit_seconds=15.0,
-        solver_workers=1,
+        solver_workers=8,
         random_seed=42,
     )
 
