@@ -116,6 +116,16 @@ Each pass reads up to 25 due test emails. A full page advances the cursor past c
 
 Owners can inspect GET `/api/v1/followups/queue-summary`. Scheduled counts include due jobs. The earliest scheduled timestamp may be overdue. The review list includes uncertain provider outcomes and claims open for at least 15 minutes. Check the provider dashboard before taking action on those IDs. The summary reflects persisted records, independent of worker uptime.
 
+### Resend delivery notifications
+
+1. Register the deployed HTTPS URL ending in `/api/v1/webhooks/resend` in Resend's Webhooks dashboard. Subscribe to `email.delivered`, `email.bounced` and `email.failed`.
+2. Store the endpoint's signing secret as `RESEND_WEBHOOK_SECRET` in backend environment settings and restart FastAPI. The existing sending key serves a different purpose. Keep both secrets out of browser code and Git.
+3. Inspect an authorised test message with GET `/api/v1/followups/{uid}/delivery` using the usual bearer token and workspace header. Resend's dashboard can replay an existing event. See [Resend webhooks](https://resend.com/docs/webhooks/introduction) and [signature verification](https://resend.com/docs/webhooks/verify-webhooks-requests).
+
+The receiver checks the raw body, Svix ID, timestamp and signature with a five-minute tolerance. It matches the signed email ID to an accepted follow-up. For the first ten minutes an unmatched event receives HTTP 503 to allow retries while dispatch is being saved. Older unmatched events and unrelated types are acknowledged and ignored. A missing or invalid signing secret disables ingestion.
+
+Each verified callback writes a SYSTEM audit entry with a deterministic UUID derived from the Svix ID. Replaying the same event returns success without another entry. The record stores the outcome and provider timestamp and omits recipient, subject and SMTP diagnostic text. Delivery history is newest first by provider time. Negative events win timestamp ties. A null delivery_status means there is no verified outcome. SENT records provider acceptance. DELIVERED indicates acceptance by the receiving mail server. Test outcomes stay outside campaign revenue, conversions and consent decisions.
+
 ## Verification
 
 On 14 December 2026 a Gemini draft using the AI/ML course sheet and catalog was reviewed, approved and scheduled in the demo workspace. A separate worker called `run_due` with both business_uuid and followup_uuid and enabled scheduling only within that process. It claimed one job in one attempt. Supabase stored SENT and a TEST interaction for provider acceptance. The Resend dashboard independently reported Delivered. No recurring dispatch is enabled. The sending-only credential uses the test sender and cannot read delivery status. Test email delivery does not count toward marketing outcomes.

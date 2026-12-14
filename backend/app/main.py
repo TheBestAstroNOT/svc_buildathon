@@ -3,7 +3,7 @@ from fastapi.exceptions import RequestValidationError, ResponseValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from . import campaigns, crm, dashboard, engine, followups, marketing
+from . import campaigns, crm, dashboard, engine, followups, marketing, webhooks
 from . import responses as out
 from .config import settings
 
@@ -43,7 +43,9 @@ def health():
     return {"status": "healthy", "service": app.title, "version": app.version}
 
 
-for module in (crm, marketing, dashboard, campaigns, followups):
+app.include_router(webhooks.receiver, prefix="/api/v1")
+
+for module in (crm, marketing, dashboard, campaigns, followups, webhooks):
     app.include_router(
         module.router,
         prefix="/api/v1",
