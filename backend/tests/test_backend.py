@@ -14,6 +14,21 @@ from pydantic import SecretStr, ValidationError
 client = TestClient(app)
 B, U, L, P = map(str, [uuid4() for _ in range(4)])
 AUTH = {"Authorization": "Bearer user-token", "X-Business-UUID": B}
+STAMP = "2026-12-14T00:00:00Z"
+RECORD = {"business_uuid": B, "created_at": STAMP}
+MUTABLE = {**RECORD, "updated_at": STAMP}
+LEAD = {**MUTABLE, "lead_uuid": L, "status": "NEW", "marketing_consent": False}
+MESSAGE = {
+    **MUTABLE,
+    "followup_uuid": U,
+    "lead_uuid": L,
+    "channel": "EMAIL",
+    "attempts": 0,
+    "source_references": [],
+    "body": "Course info",
+    "is_test": True,
+    "idempotency_key": P,
+}
 
 
 @pytest.fixture(autouse=True)
@@ -95,7 +110,9 @@ def test_campaign_drafts(owner, monkeypatch, case, code):
         )
 
     owner.rows = rows
-    owner.insert = Mock(side_effect=lambda table, data: data)
+    owner.insert = Mock(
+        side_effect=lambda table, data: [{**MESSAGE, **r} for r in data]
+    )
     owner.audit = Mock()
     copy = {
         "title": "Review",
@@ -135,7 +152,97 @@ def test_campaign_drafts(owner, monkeypatch, case, code):
     )
     assert all(r["is_test"] and r["status"] == "PENDING_APPROVAL" for r in created)
     assert len({r["idempotency_key"] for r in created}) == len(created)
-    assert created[-1] == followups.pending_email(U, second, copy)
+    for k, v in followups.pending_email(U, second, copy).items():
+        assert created[-1][k] == v
+
+
+def test_openapi_responses():
+    import json
+    from pathlib import Path
+
+    spec = client.get("/openapi.json").json()
+    snapshot = Path(__file__).resolve().parents[2] / "contracts/openapi.json"
+    assert spec == json.loads(snapshot.read_text(encoding="utf-8"))
+    for path, methods in spec["paths"].items():
+        for operation in methods.values():
+            responses = operation["responses"]
+            for code, response in responses.items():
+                if code.startswith("2"):
+                    schema = response["content"]["application/json"]["schema"]
+                    assert (
+                        schema.get("$ref")
+                        or schema.get("anyOf")
+                        or schema.get("items", {}).get("$ref")
+                    ), path
+            if path.startswith("/api/"):
+                assert (
+                    responses["422"]["content"]["application/json"]["schema"]["$ref"]
+                    == "#/components/schemas/Error"
+                )
+
+
+def test_response_filtering_and_failure_privacy(owner):
+    owner.one = Mock(
+        return_value={
+            **LEAD,
+            "email": "learner@skillforge.example",
+            "internal": "private",
+        }
+    )
+    response = client.get(f"/api/v1/leads/{L}")
+    assert response.status_code == 200 and "internal" not in response.json()
+    assert response.json()["total_visits"] is None
+    owner.one.return_value = {**LEAD, "status": "private-invalid-value"}
+    failure = client.get(f"/api/v1/leads/{L}")
+    assert failure.status_code == 500 and failure.json() == {
+        "detail": "Invalid service response"
+    }
+    assert "private-invalid-value" not in failure.text
+
+
+def test_import_response_variants(owner):
+    owner.rows = Mock(return_value=[])
+    owner.insert = lambda table, data: data
+    owner.audit = Mock()
+    payload = {"csv_text": "name,total_visits\nA,\nB,-1"}
+    preview = client.post("/api/v1/leads/import/preview", json=payload).json()
+    assert preview["accepted"][0]["total_visits"] is None
+    assert "marketing_consent" not in preview["accepted"][0]
+    confirmation = client.post("/api/v1/leads/import/confirm", json=payload).json()
+    assert confirmation == {"inserted": 1, "skipped": preview["issues"]}
+
+
+def test_prediction_history_numeric_types(owner):
+    row = {
+        **RECORD,
+        "prediction_uuid": P,
+        "lead_uuid": L,
+        "scored_at": STAMP,
+        "prediction_mode": "VALIDATION_ERROR",
+        "provenance": {},
+        "feature_snapshot": {},
+        "error_message": "Unsupported input",
+    }
+    owner.rows = Mock(
+        return_value=[
+            row,
+            {
+                **row,
+                "prediction_mode": "MODEL",
+                "model_version": "fixture",
+                "feature_snapshot": {"total_visits": Decimal("1.5")},
+                "conversion_probability": Decimal("0.3"),
+                "feature_contributions": {"total_visits": Decimal("0.25")},
+                "explanation_scale": "log_odds",
+                "error_message": None,
+            },
+        ]
+    )
+    history = client.get(f"/api/v1/predictions/{L}/history").json()
+    assert history[0]["conversion_probability"] is None
+    assert history[1]["feature_snapshot"]["total_visits"] == 1.5
+    assert history[1]["feature_contributions"]["total_visits"] == 0.25
+    assert history[1]["conversion_probability"] == 0.3
 
 
 def test_api():
@@ -167,7 +274,7 @@ def test_authorization(monkeypatch, role, expected):
         if path.endswith("business_members"):
             assert kw["params"]["user_uuid"] == "eq." + U
             return [{"role": role}] if role else []
-        return [{"lead_uuid": L}]
+        return [LEAD]
 
     monkeypatch.setattr(database, "call", fake)
     assert client.get("/api/v1/leads", headers=AUTH).status_code == expected
@@ -207,7 +314,7 @@ def test_create_lead(owner, monkeypatch):
     def save(method, path, **kw):
         assert method == "POST"
         writes.append(kw["data"][0])
-        return [{"lead_uuid": L}]
+        return [{**LEAD, **writes[0]}]
 
     monkeypatch.setattr(database, "call", save)
     assert client.post("/api/v1/leads", json={"business_uuid": U}).status_code == 422
@@ -228,7 +335,12 @@ def test_missing_engine(owner, monkeypatch):
 
 def test_prediction_adapter(owner, monkeypatch):
     owner.one = lambda *a, **kw: crm.Features(total_visits=1.5).model_dump()
-    owner.insert = lambda table, row: row
+    owner.insert = lambda table, row: {
+        **RECORD,
+        **row,
+        "prediction_uuid": P,
+        "scored_at": STAMP,
+    }
 
     def engine(request):
         assert request["features"]["total_visits"] == 1.5
@@ -466,14 +578,20 @@ def test_optimiser(case, expected, owner, monkeypatch):
     }
     if case == "incomplete":
         prediction["feature_snapshot"].pop("lead_origin")
-    owner.one = lambda *a, **kw: {"budget": "20"}
+    owner.one = lambda *a, **kw: {
+        "budget": "20",
+        "status": "DRAFT",
+        "updated_at": "initial",
+    }
     owner.rows = lambda table, **kw: {
         "products": [{"product_uuid": P, "contribution_margin": 100}],
         "leads": [dict(features, lead_uuid=L, product_uuid=P)],
         "lead_predictions": [prediction],
     }[table]
-    owner.update = Mock()
-    owner.insert = lambda table, data: data
+    owner.update = Mock(
+        side_effect=lambda table, data, **kw: dict(data, updated_at="claimed")
+    )
+    owner.insert = lambda table, data: [{**RECORD, **r, "target_uuid": U} for r in data]
 
     def engine(payload):
         target = {
@@ -508,7 +626,7 @@ def test_approval(owner):
         },
         "leads": {"marketing_consent": True, "status": "NEW", "product_uuid": None},
     }[table]
-    owner.update = Mock(return_value={"status": "APPROVED"})
+    owner.update = Mock(return_value={**MESSAGE, "status": "APPROVED"})
     owner.audit = Mock()
     path = f"/api/v1/followups/{L}/approve"
     assert client.post(path).status_code == 422
@@ -521,15 +639,34 @@ def test_approval(owner):
 
 
 def test_partial_edits(owner):
-    owner.update = Mock(side_effect=lambda table, data, **kw: data)
+    def update(table, data, **kw):
+        row = {**MUTABLE, "name": "Demo", "currency": "INR"}
+        if table == "products":
+            row.update(
+                product_uuid=P,
+                price=100,
+                variable_cost=50,
+                contribution_margin=50,
+                cost_basis="ESTIMATED",
+                is_active=True,
+            )
+        return {**row, **data}
+
+    owner.update = Mock(side_effect=update)
     path = f"/api/v1/products/{P}"
     for change in [{"price": "99.90"}, {"is_active": False}, {"description": None}]:
-        assert client.patch(path, json=change).json() == change
+        result = client.patch(path, json=change).json()
+        assert owner.update.call_args.args[1] == change
+        key = next(iter(change))
+        assert result[key] == (99.90 if key == "price" else change[key])
     for change in [{"price": None}, {"name": " "}, {"business_uuid": B}]:
         assert client.patch(path, json=change).status_code == 422
     assert client.post("/api/v1/products", json={"name": "Demo"}).status_code == 422
     profile = {"brand_voice": "Friendly"}
-    assert client.patch("/api/v1/businesses/current", json=profile).json() == profile
+    assert (
+        client.patch("/api/v1/businesses/current", json=profile).json()["brand_voice"]
+        == "Friendly"
+    )
 
 
 def test_batch_checks_scope_before_scoring(owner, monkeypatch):
@@ -555,7 +692,16 @@ def test_edit_and_recheck_scheduled_copy(owner):
     owner.one = lambda table, **kw: (
         post if table == "content_posts" else {"price": 9999}
     )
-    owner.update = Mock(side_effect=lambda table, data, **kw: data)
+    owner.update = Mock(
+        side_effect=lambda table, data, **kw: {
+            **MUTABLE,
+            **data,
+            "post_uuid": P,
+            "platform": "LinkedIn",
+            "content_type": "Post",
+            "source_references": [],
+        }
+    )
     owner.audit = Mock()
     path = f"/api/v1/content/{P}"
     assert (

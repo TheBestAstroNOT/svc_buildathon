@@ -87,14 +87,21 @@ def workspace(monkeypatch):
             for row in data:
                 assert row["business_uuid"] == db.business
                 row[keys.get(table, "audit_uuid")] = str(uuid4())
+                row["created_at"] = datetime.now(UTC).isoformat()
+                if table == "lead_predictions":
+                    row["scored_at"] = row["created_at"]
+                if table == "campaign_events":
+                    row["occurred_at"] = row["created_at"]
                 if table == "followups":
                     row.update(
                         channel="EMAIL",
                         attempts=0,
+                        idempotency_key=str(uuid4()),
                         updated_at=datetime.now(UTC).isoformat(),
                     )
                 if table == "campaigns":
                     row["status"] = "DRAFT"
+                    row["updated_at"] = datetime.now(UTC).isoformat()
             tables[table].extend(data)
             return data
         assert params["business_uuid"] == "eq." + db.business
@@ -102,6 +109,8 @@ def workspace(monkeypatch):
         if method == "PATCH":
             for r in rows:
                 r.update(data)
+                if table == "campaigns":
+                    r["updated_at"] = datetime.now(UTC).isoformat()
         return rows
 
     tables = data
@@ -244,6 +253,47 @@ def test_engine_flow(workspace, monkeypatch, predictive):
         client.get("/api/v1/" + path + "/performance").json()["outcomes"]["contacted"]
         == 0
     )
+
+
+@pytest.mark.parametrize(
+    "failure", ["before_insert", "lost_response", "conflicting_target"]
+)
+def test_resume_allocation(workspace, monkeypatch, failure):
+    db, data, ids = workspace
+    post(f"predictions/{ids[0]}/score", json=evidence)
+    campaign = post(
+        "campaigns", json={"name": "Retry", "objective": "Enquiries", "budget": "5"}
+    )
+    path = "campaigns/" + campaign["campaign_uuid"]
+    insert = db.insert
+
+    def interrupted(table, rows):
+        from fastapi import HTTPException
+
+        assert table == "campaign_targets"
+        if failure != "before_insert":
+            insert(table, rows)
+        raise HTTPException(502, "Interrupted")
+
+    db.insert = interrupted
+    assert client.post("/api/v1/" + path + "/optimise").status_code == 502
+    saved = data["campaigns"][0]
+    assert saved["status"] == "DRAFT"
+    assert client.post("/api/v1/" + path + "/approve").status_code == 409
+    db.insert = insert
+    monkeypatch.setitem(app.state._state, "optimiser", None)
+    if failure == "conflicting_target":
+        data["campaign_targets"][0] = dict(
+            data["campaign_targets"][0], estimated_cost="1"
+        )
+        assert client.post("/api/v1/" + path + "/optimise").status_code == 409
+        assert saved["status"] == "DRAFT"
+        return
+    result = post(path + "/optimise")
+    assert len(result) == 1 and saved["status"] == "PLANNED"
+    assert "_pending_allocation_v1" not in saved["assumptions"]
+    assert post(path + "/optimise") == result
+    assert len(data["campaign_targets"]) == 1
 
 
 def test_policy_blocks_unverified_and_recent_contacts(workspace, monkeypatch):

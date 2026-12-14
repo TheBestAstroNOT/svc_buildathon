@@ -19,13 +19,14 @@ from pydantic import (
 from rapidfuzz.fuzz import ratio
 from typing_extensions import TypedDict
 
+from . import responses as out
 from .database import DB, Identity, call
 
 router = APIRouter(tags=["CRM"])
 Text = Annotated[str, Field(min_length=1, max_length=500)]
 Money = Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=2)]
-Stage = Literal["NEW", "CONTACTED", "QUALIFIED", "NEGOTIATION", "CONVERTED", "LOST"]
-Origin = Literal["OBSERVED", "DEMO", "TEST"]
+Stage = out.Stage
+Origin = out.Origin
 
 
 class Input(BaseModel):
@@ -125,34 +126,34 @@ class Interaction(Input):
     origin: Origin
 
 
-@router.get("/businesses")
+@router.get("/businesses", response_model=list[out.BusinessResponse])
 def businesses(auth: Identity):
     return call("GET", "/rest/v1/business_profiles", user_token=auth[1])
 
 
-@router.patch("/businesses/current")
+@router.patch("/businesses/current", response_model=out.BusinessResponse)
 def edit_business(body: Business, db: DB):
     db.require(owner=True)
     return db.update("business_profiles", body, business_uuid="eq." + db.business)
 
 
-@router.get("/products")
+@router.get("/products", response_model=list[out.ProductResponse])
 def products(db: DB):
     return db.rows("products", order="name,product_uuid")
 
 
-@router.post("/products", status_code=201)
+@router.post("/products", status_code=201, response_model=out.ProductResponse)
 def create_product(body: Product, db: DB):
     return db.insert("products", body.data())
 
 
-@router.patch("/products/{uid}")
+@router.patch("/products/{uid}", response_model=out.ProductResponse)
 def edit_product(uid: UUID, body: ProductPatch, db: DB):
     changes = {k: str(v) if isinstance(v, Decimal) else v for k, v in body.items()}
     return db.update("products", changes, product_uuid=f"eq.{uid}")
 
 
-@router.get("/leads")
+@router.get("/leads", response_model=out.LeadPage)
 def leads(
     db: DB,
     status: Stage | None = None,
@@ -177,19 +178,19 @@ def leads(
     return {"total": len(records), "items": records[offset : offset + limit]}
 
 
-@router.post("/leads", status_code=201)
+@router.post("/leads", status_code=201, response_model=out.LeadResponse)
 def create_lead(body: Lead, db: DB):
     row = db.insert("leads", body.changes())
     db.audit("CREATED", "leads", row["lead_uuid"])
     return row
 
 
-@router.get("/leads/{uid}")
+@router.get("/leads/{uid}", response_model=out.LeadResponse)
 def detail(uid: UUID, db: DB):
     return db.one("leads", lead_uuid=uid)
 
 
-@router.patch("/leads/{uid}")
+@router.patch("/leads/{uid}", response_model=out.LeadResponse)
 def edit_lead(uid: UUID, body: Lead, db: DB):
     row = db.update("leads", body.changes(), lead_uuid=f"eq.{uid}")
     db.audit(
@@ -202,14 +203,14 @@ def edit_lead(uid: UUID, body: Lead, db: DB):
     return row
 
 
-@router.get("/leads/{uid}/interactions")
+@router.get("/leads/{uid}/interactions", response_model=list[out.InteractionResponse])
 def history(uid: UUID, db: DB):
     return db.rows(
         "interactions", lead_uuid=f"eq.{uid}", order="occurred_at.desc,interaction_uuid"
     )
 
 
-@router.post("/leads/{uid}/interactions")
+@router.post("/leads/{uid}/interactions", response_model=out.InteractionResponse)
 def record(uid: UUID, body: Interaction, db: DB):
     if body.kind.upper() == "OPT_OUT" and body.origin == "OBSERVED":
         db.update(
@@ -287,7 +288,7 @@ def preview(text, existing):
     return {"accepted": accepted, "issues": issues}
 
 
-@router.post("/leads/import/{operation}")
+@router.post("/leads/import/{operation}", response_model=out.Preview | out.Confirmation)
 def import_csv(operation: Literal["preview", "confirm"], body: Import, db: DB):
     db.require()
     try:

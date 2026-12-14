@@ -9,6 +9,7 @@ from uuid import UUID
 from fastapi import APIRouter, Body, HTTPException
 from pydantic import AwareDatetime, Field
 
+from . import responses as out
 from .config import settings
 from .crm import Input, Text
 from .database import DB
@@ -52,7 +53,7 @@ def extract_pdf(data):
         raise HTTPException(422, "Unreadable, encrypted or oversized PDF") from None
 
 
-@router.post("/knowledge/upload")
+@router.post("/knowledge/upload", response_model=out.Upload)
 def upload(
     title: Text,
     kind: Literal["PDF", "TEXT"],
@@ -79,7 +80,7 @@ def upload(
     return {"document_uuid": row["document_uuid"], "characters": len(text)}
 
 
-@router.get("/knowledge")
+@router.get("/knowledge", response_model=list[out.Document])
 def knowledge(db: DB):
     db.require(owner=True)
     return db.rows(
@@ -204,12 +205,12 @@ def guard(text, price=None):
     return {"flags": flags, "requires_human_review": True}
 
 
-@router.post("/content/validate")
+@router.post("/content/validate", response_model=out.Quality)
 def validate(body: Copy, db: DB):
     return guard(body.title + " " + body.content)
 
 
-@router.post("/interactions/classify")
+@router.post("/interactions/classify", response_model=Intent)
 def classify(body: Reply, db: DB):
     db.require()
     if re.search(
@@ -286,7 +287,7 @@ def draft(db, brief):
     }
 
 
-@router.post("/content/generate")
+@router.post("/content/generate", response_model=out.Post)
 def create_content(body: Brief, db: DB):
     return db.insert(
         "content_posts",
@@ -294,7 +295,7 @@ def create_content(body: Brief, db: DB):
     )
 
 
-@router.get("/content/calendar")
+@router.get("/content/calendar", response_model=list[out.Post])
 def calendar(db: DB):
     return db.rows("content_posts", order="scheduled_at.asc.nullslast,post_uuid")
 
@@ -309,7 +310,7 @@ def review_post(db, post, title, content):
     return guard((title or "") + " " + content, price)
 
 
-@router.patch("/content/{uid}")
+@router.patch("/content/{uid}", response_model=out.Post)
 def edit_post(uid: UUID, body: Copy, reviewed_at: AwareDatetime, db: DB):
     db.require(owner=True)
     post = db.one("content_posts", post_uuid=uid)
@@ -325,7 +326,7 @@ def edit_post(uid: UUID, body: Copy, reviewed_at: AwareDatetime, db: DB):
     return result
 
 
-@router.post("/content/{uid}/schedule")
+@router.post("/content/{uid}/schedule", response_model=out.Post)
 def schedule_post(uid: UUID, at: AwareDatetime, db: DB):
     from datetime import datetime
 

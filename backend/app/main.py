@@ -1,9 +1,10 @@
 from fastapi import FastAPI, Request
-from fastapi.exceptions import RequestValidationError
+from fastapi.exceptions import RequestValidationError, ResponseValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from . import campaigns, crm, dashboard, engine, followups, marketing
+from . import responses as out
 from .config import settings
 
 app = FastAPI(title="GrowthPilot X", version="0.1.0")
@@ -17,6 +18,11 @@ app.add_middleware(
 )
 
 
+@app.exception_handler(ResponseValidationError)
+async def invalid_response(request: Request, exc: ResponseValidationError):
+    return JSONResponse(status_code=500, content={"detail": "Invalid service response"})
+
+
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
     return JSONResponse(
@@ -27,15 +33,22 @@ async def validation_error(request: Request, exc: RequestValidationError):
     )
 
 
-@app.get("/")
+@app.get("/", response_model=out.Service)
 def root():
     return {"service": app.title, "docs": "/docs", "health": "/health"}
 
 
-@app.get("/health")
+@app.get("/health", response_model=out.Health)
 def health():
     return {"status": "healthy", "service": app.title, "version": app.version}
 
 
 for module in (crm, marketing, dashboard, campaigns, followups):
-    app.include_router(module.router, prefix="/api/v1")
+    app.include_router(
+        module.router,
+        prefix="/api/v1",
+        responses={
+            code: {"model": out.Error}
+            for code in (401, 403, 404, 409, 422, 429, 500, 502, 503)
+        },
+    )

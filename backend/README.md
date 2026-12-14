@@ -17,7 +17,7 @@ Set-Location backend
 ```
 
 The prepared Windows environment already includes the packages. If your machine uses uv, the equivalent setup is `uv venv --python 3.11 .venv` followed by `uv pip install -r backend/requirements.txt` from the root.
-Open [Swagger](http://127.0.0.1:8000/docs) or [ReDoc](http://127.0.0.1:8000/redoc). Health is a liveness check only. The [OpenAPI snapshot](../contracts/openapi.json) documents requests. Most response shapes still need typed contracts.
+Open [Swagger](http://127.0.0.1:8000/docs) or [ReDoc](http://127.0.0.1:8000/redoc). Health is a liveness check only. The [OpenAPI snapshot](../contracts/openapi.json) documents request and response types. The [response models](app/responses.py) restrict returned database columns. Record amounts use JSON numbers, while aggregated monetary totals use decimal strings. Missing amounts and undefined rates remain null. Error detail is a message or a list of validation locations and issue types. A failed response check returns HTTP 500 with a generic message.
 
 ## Configuration and first workspace
 
@@ -73,7 +73,7 @@ POST `/api/v1/predictions/{uid}/score` optionally accepts an evidence object wit
 
 POST `/api/v1/campaigns/{uid}/optimise` uses current scores, product economics, the INR budget and a shared contact snapshot. Conflicting outreach and cooldowns block selection. Review scenario assumptions and analytical risk on the campaign before approving. The solver uses assumed response rates. Its projected contribution stays separate from recorded campaign events. The follow-up workflow rechecks policy at approval, scheduling and dispatch.
 
-Campaign planning claims a DRAFT then writes allocations as a batch. These are separate REST operations. If the write fails, inspect PLANNED campaigns and the audit trail before retrying. Approval requires targets. Audit inserts are separate from data mutations. Add transactional database functions before relying on atomic multi-table writes.
+Campaign planning saves the solver output in the draft's assumptions under the reserved key `_pending_allocation_v1`. The API checks the campaign revision when claiming and finalising the draft. It marks the campaign PLANNED and clears the temporary entry only after verifying the target batch. Retry the same optimise request after a timeout. A retry resumes the saved allocation or returns the existing planned targets. Conflicting targets and older empty PLANNED campaigns require review. These writes use separate REST requests, so a draft may temporarily have targets. Only approved or active campaigns can generate linked communications.
 
 ## Content and delivery
 

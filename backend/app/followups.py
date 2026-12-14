@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import AwareDatetime, EmailStr, Field, TypeAdapter
 
 from . import engine
+from . import responses as out
 from .config import settings
 from .crm import Input, Text
 from .database import DB, Workspace, call
@@ -61,7 +62,7 @@ def existing_targets(db, ids):
     }
 
 
-@router.post("/campaigns/{uid}/draft-followups")
+@router.post("/campaigns/{uid}/draft-followups", response_model=out.BatchDrafts)
 def draft_followups(uid: UUID, body: DraftBatch, db: DB):
     """Generate one shared email for a selected group of matching allocations."""
     db.require(owner=True)
@@ -128,12 +129,12 @@ def draft_followups(uid: UUID, body: DraftBatch, db: DB):
     }
 
 
-@router.get("/followups")
+@router.get("/followups", response_model=list[out.Followup])
 def queue(db: DB):
     return db.rows("followups", order="scheduled_at.asc.nullslast,followup_uuid")
 
 
-@router.post("/followups/generate")
+@router.post("/followups/generate", response_model=out.Followup)
 def compose(body: Compose, db: DB):
     db.require(owner=True)
     lead = db.one("leads", lead_uuid=body.lead_uuid)
@@ -175,7 +176,7 @@ def compose(body: Compose, db: DB):
     )
 
 
-@router.patch("/followups/{uid}")
+@router.patch("/followups/{uid}", response_model=out.Followup)
 def edit(uid: UUID, body: Copy, db: DB):
     return db.update(
         "followups",
@@ -241,7 +242,7 @@ def check_message(db, row):
     return review
 
 
-@router.post("/followups/{uid}/approve")
+@router.post("/followups/{uid}/approve", response_model=out.Followup)
 def approve(uid: UUID, db: DB, reviewed_at: AwareDatetime):
     db.require(owner=True)
     row = db.one("followups", followup_uuid=uid)
@@ -262,7 +263,7 @@ def approve(uid: UUID, db: DB, reviewed_at: AwareDatetime):
     return result
 
 
-@router.post("/followups/{uid}/schedule")
+@router.post("/followups/{uid}/schedule", response_model=out.Followup)
 def schedule(uid: UUID, at: AwareDatetime, db: DB):
     db.require(owner=True)
     if at <= now():
@@ -281,7 +282,7 @@ def schedule(uid: UUID, at: AwareDatetime, db: DB):
     return result
 
 
-@router.post("/followups/{uid}/cancel")
+@router.post("/followups/{uid}/cancel", response_model=out.Followup)
 def cancel(uid: UUID, db: DB):
     result = db.update(
         "followups",
