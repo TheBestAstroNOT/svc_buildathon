@@ -3,7 +3,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from . import campaigns, crm, engine, followups, marketing
+from . import campaigns, crm, dashboard, engine, followups, marketing
 from .config import settings
 
 app = FastAPI(title="GrowthPilot X", version="0.1.0")
@@ -37,5 +37,5 @@ def health():
     return {"status": "healthy", "service": app.title, "version": app.version}
 
 
-for module in (crm, marketing, campaigns, followups):
+for module in (crm, marketing, dashboard, campaigns, followups):
     app.include_router(module.router, prefix="/api/v1")

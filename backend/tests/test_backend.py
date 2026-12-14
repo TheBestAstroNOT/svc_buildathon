@@ -584,6 +584,63 @@ def test_unallocated_copy_blocked(owner):
     assert owner.rows.call_args.kwargs["product_uuid"] == "eq." + P
 
 
+@pytest.mark.parametrize("period,count", [("30d", 30), ("6m", 6), ("12m", 12)])
+def test_dashboard_comparison(owner, monkeypatch, period, count):
+    from datetime import datetime
+
+    from app import dashboard
+
+    clock = Mock(wraps=datetime)
+    clock.now.return_value = datetime.fromisoformat("2026-01-01T12:00:00Z")
+    monkeypatch.setattr(dashboard, "datetime", clock)
+    owner.one = lambda *a, **kw: {"currency": "INR"}
+
+    def rows(table, **filters):
+        if table == "leads":
+            return [
+                {"status": "NEW", "lead_source": None},
+                {"status": "LOST", "lead_source": "Google"},
+            ]
+        assert filters["origin"] == "eq.DEMO"
+
+        def event(at, kind, amount=None):
+            return {
+                "occurred_at": at,
+                "target_uuid": P,
+                "event_kind": kind,
+                "amount": amount,
+            }
+
+        return [
+            event("2026-01-01T00:00:00Z", "CONTACTED"),
+            event("2026-01-01T01:00:00Z", "CONVERTED", "25.50"),
+            event("2026-01-01T01:00:00Z", "COST", "10.00"),
+            event("2026-01-01T13:00:00Z", "CONVERTED", "100.00"),
+            event(filters["occurred_at"][4:], "CONVERTED", "3.25"),
+        ]
+
+    owner.rows = rows
+    data = client.get(f"/api/v1/analytics/dashboard?period={period}&origin=DEMO").json()
+    assert len(data["revenue_series"]) == count
+    assert data["revenue_series"][0]["previous"] == "3.25"
+    assert data["revenue_series"][-1]["revenue"] == "25.50"
+    assert data["current"]["conversion_rate"] == 1
+    assert Decimal(data["current"]["revenue_to_spend"]) == Decimal("2.55")
+    assert data["previous"]["revenue_to_spend"] is None
+    assert data["active_leads"] == 1 and data["sources"][0]["share_percent"] == 50
+
+
+def test_dashboard_empty(owner):
+    owner.rows = Mock(return_value=[])
+    owner.one = Mock(return_value={"currency": "INR"})
+    response = client.get("/api/v1/analytics/dashboard").json()
+    assert owner.rows.call_args_list[0].kwargs["origin"] == "eq.OBSERVED"
+    assert response["sources"] == []
+    assert response["current"]["recorded_revenue"] is None
+    assert response["current"]["conversion_rate"] is None
+    assert client.get("/api/v1/analytics/dashboard?period=7d").status_code == 422
+
+
 def test_demo_reports_reconcile(owner):
     data = demo.fixtures()
 

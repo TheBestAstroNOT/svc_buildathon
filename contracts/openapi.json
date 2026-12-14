@@ -1234,6 +1234,85 @@
         }
       }
     },
+    "/api/v1/analytics/dashboard": {
+      "get": {
+        "tags": [
+          "Analytics"
+        ],
+        "summary": "Dashboard",
+        "description": "Compare UTC event periods through now. Monthly charts include the partial\ncurrent month. Lead stages and source shares cover the entire workspace.",
+        "operationId": "dashboard_api_v1_analytics_dashboard_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "30d",
+                "6m",
+                "12m"
+              ],
+              "type": "string",
+              "default": "12m",
+              "title": "Period"
+            }
+          },
+          {
+            "name": "origin",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "OBSERVED",
+                "DEMO",
+                "TEST"
+              ],
+              "type": "string",
+              "default": "OBSERVED",
+              "title": "Origin"
+            }
+          },
+          {
+            "name": "x-business-uuid",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "X-Business-Uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dashboard"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/predictions/{uid}/score": {
       "post": {
         "tags": [
@@ -2647,6 +2726,91 @@
         ],
         "title": "Copy"
       },
+      "Dashboard": {
+        "properties": {
+          "period": {
+            "type": "string",
+            "enum": [
+              "30d",
+              "6m",
+              "12m"
+            ],
+            "title": "Period"
+          },
+          "event_origin": {
+            "type": "string",
+            "enum": [
+              "OBSERVED",
+              "DEMO",
+              "TEST"
+            ],
+            "title": "Event Origin"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "current": {
+            "$ref": "#/components/schemas/PeriodSummary"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/PeriodSummary"
+          },
+          "revenue_series": {
+            "items": {
+              "$ref": "#/components/schemas/RevenuePoint"
+            },
+            "type": "array",
+            "title": "Revenue Series"
+          },
+          "workspace_leads": {
+            "type": "integer",
+            "title": "Workspace Leads"
+          },
+          "active_leads": {
+            "type": "integer",
+            "title": "Active Leads"
+          },
+          "stages": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "enum": [
+                "NEW",
+                "CONTACTED",
+                "QUALIFIED",
+                "NEGOTIATION",
+                "CONVERTED",
+                "LOST"
+              ]
+            },
+            "type": "object",
+            "title": "Stages"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/Source"
+            },
+            "type": "array",
+            "title": "Sources"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "event_origin",
+          "currency",
+          "current",
+          "previous",
+          "revenue_series",
+          "workspace_leads",
+          "active_leads",
+          "stages",
+          "sources"
+        ],
+        "title": "Dashboard"
+      },
       "DraftBatch": {
         "properties": {
           "target_uuids": {
@@ -3058,6 +3222,85 @@
         "type": "object",
         "title": "Lead"
       },
+      "PeriodSummary": {
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date",
+            "title": "End"
+          },
+          "contacted": {
+            "type": "integer",
+            "title": "Contacted"
+          },
+          "converted_among_contacted": {
+            "type": "integer",
+            "title": "Converted Among Contacted"
+          },
+          "conversion_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversion Rate"
+          },
+          "recorded_revenue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recorded Revenue"
+          },
+          "recorded_cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recorded Cost"
+          },
+          "revenue_to_spend": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue To Spend",
+            "description": "Recorded conversion revenue divided by recorded campaign spend."
+          }
+        },
+        "type": "object",
+        "required": [
+          "start",
+          "end",
+          "contacted",
+          "converted_among_contacted",
+          "conversion_rate",
+          "recorded_revenue",
+          "recorded_cost",
+          "revenue_to_spend"
+        ],
+        "title": "PeriodSummary"
+      },
       "Product": {
         "properties": {
           "name": {
@@ -3204,6 +3447,73 @@
           "text"
         ],
         "title": "Reply"
+      },
+      "RevenuePoint": {
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date",
+            "title": "Start"
+          },
+          "previous_start": {
+            "type": "string",
+            "format": "date",
+            "title": "Previous Start"
+          },
+          "revenue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start",
+          "previous_start",
+          "revenue",
+          "previous"
+        ],
+        "title": "RevenuePoint"
+      },
+      "Source": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "leads": {
+            "type": "integer",
+            "title": "Leads"
+          },
+          "share_percent": {
+            "type": "number",
+            "title": "Share Percent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "leads",
+          "share_percent"
+        ],
+        "title": "Source"
       },
       "ValidationError": {
         "properties": {
