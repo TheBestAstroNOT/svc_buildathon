@@ -1,12 +1,13 @@
 """Test-only dispatch. Process persisted due jobs with python -m app.followups."""
 
 from datetime import UTC, datetime, timedelta
-from uuid import UUID
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 import httpx
 from fastapi import APIRouter, HTTPException
-from pydantic import AwareDatetime, EmailStr, TypeAdapter
+from pydantic import AwareDatetime, EmailStr, Field, TypeAdapter
 
+from . import engine
 from .config import settings
 from .crm import Input, Text
 from .database import DB, Workspace, call
@@ -23,6 +24,108 @@ class Compose(Input):
     lead_uuid: UUID
     target_uuid: UUID | None = None
     objective: Text
+
+
+class DraftBatch(Input):
+    target_uuids: list[UUID] = Field(min_length=1, max_length=25)
+
+
+def pending_email(lead, target, copy):
+    row = {
+        "lead_uuid": str(lead),
+        "target_uuid": str(target) if target else None,
+        "subject": copy["title"],
+        "body": copy["content"],
+        "source_references": copy["source_references"],
+        "quality_report": copy["quality_report"],
+        "status": "PENDING_APPROVAL",
+        "is_test": True,
+    }
+    if target:
+        # The unique database key also protects concurrent single and batch requests.
+        row["idempotency_key"] = str(
+            uuid5(NAMESPACE_URL, f"growthpilot:target:{target}:email")
+        )
+    return row
+
+
+def existing_targets(db, ids):
+    return {
+        row["target_uuid"]
+        for row in db.rows(
+            "followups",
+            select="target_uuid",
+            target_uuid="in.(" + ",".join(ids) + ")",
+            order="followup_uuid",
+        )
+    }
+
+
+@router.post("/campaigns/{uid}/draft-followups")
+def draft_followups(uid: UUID, body: DraftBatch, db: DB):
+    """Generate one shared email for a selected group of matching allocations."""
+    db.require(owner=True)
+    campaign = db.one("campaigns", campaign_uuid=uid)
+    if campaign["status"] not in ("APPROVED", "ACTIVE"):
+        raise HTTPException(409, "Approve the campaign first")
+    ids = list(dict.fromkeys(map(str, body.target_uuids)))
+    targets = {
+        t["target_uuid"]: t
+        for t in db.rows(
+            "campaign_targets",
+            campaign_uuid=f"eq.{uid}",
+            target_uuid="in.(" + ",".join(ids) + ")",
+            order="target_uuid",
+            select="target_uuid,lead_uuid,product_uuid,channel,action",
+        )
+    }
+    if targets.keys() != set(ids):
+        raise HTTPException(404, "Allocation missing from this campaign")
+    group = targets[ids[0]]
+    if any(
+        t["channel"].upper() != "EMAIL"
+        or t["action"] != group["action"]
+        or t["product_uuid"] != group["product_uuid"]
+        for t in targets.values()
+    ):
+        raise HTTPException(422, "Select email targets with one product and action")
+    existing = existing_targets(db, ids)
+    pending = [targets[key] for key in ids if key not in existing]
+    if not pending:
+        return {"created": [], "skipped_existing": ids}
+    leads = {t["lead_uuid"] for t in pending}
+    eligible = db.rows(
+        "leads",
+        select="lead_uuid",
+        order="lead_uuid",
+        lead_uuid="in.(" + ",".join(sorted(leads)) + ")",
+        marketing_consent="eq.true",
+        status="not.in.(CONVERTED,LOST)",
+        product_uuid="eq." + group["product_uuid"],
+    )
+    if {r["lead_uuid"] for r in eligible} != leads:
+        raise HTTPException(409, "Lead eligibility changed. Review the allocation.")
+    if len(group["action"]) > 500:
+        raise HTTPException(422, "Allocated action exceeds the brief length limit")
+    copy = draft(
+        db,
+        Brief(
+            product_uuid=group["product_uuid"],
+            campaign_uuid=uid,
+            platform="EMAIL",
+            content_type="Follow-up",
+            objective=group["action"],
+        ),
+    )
+    rows = db.insert(
+        "followups",
+        [pending_email(t["lead_uuid"], t["target_uuid"], copy) for t in pending],
+    )
+    db.audit("FOLLOWUPS_DRAFTED", "campaigns", uid)
+    return {
+        "created": rows,
+        "skipped_existing": [key for key in ids if key in existing],
+    }
 
 
 @router.get("/followups")
@@ -42,8 +145,14 @@ def compose(body: Compose, db: DB):
         )
         campaign = target["campaign_uuid"]
         product = target["product_uuid"]
+        if product != lead["product_uuid"]:
+            raise HTTPException(409, "Lead product changed since allocation")
         if target["channel"].upper() != "EMAIL":
             raise HTTPException(409, "Allocation is not email")
+        if existing_targets(db, [str(body.target_uuid)]):
+            raise HTTPException(
+                409, "Review the existing follow-up for this allocation"
+            )
     if (
         not product
         or not lead["marketing_consent"]
@@ -62,14 +171,7 @@ def compose(body: Compose, db: DB):
     )
     return db.insert(
         "followups",
-        dict(
-            lead_uuid=str(body.lead_uuid),
-            target_uuid=str(body.target_uuid) if body.target_uuid else None,
-            subject=copy.pop("title"),
-            body=copy.pop("content"),
-            status="PENDING_APPROVAL",
-            **copy,
-        ),
+        pending_email(body.lead_uuid, body.target_uuid, copy),
     )
 
 
@@ -109,8 +211,26 @@ def check_message(db, row):
         if (
             campaign["status"] not in ("APPROVED", "ACTIVE")
             or target["channel"].upper() != "EMAIL"
+            or target["product_uuid"] != lead["product_uuid"]
         ):
             raise HTTPException(409, "Inactive campaign or invalid action")
+        if campaign.get("optimiser_version", "") and campaign[
+            "optimiser_version"
+        ].startswith("growthpilot-cpsat-"):
+            pred = db.one(
+                "lead_predictions",
+                prediction_uuid=target["prediction_uuid"],
+                lead_uuid=row["lead_uuid"],
+            )
+            state = engine.contact_states(
+                db, {row["lead_uuid"]: lead}, exclude=row["followup_uuid"]
+            )
+            try:
+                options = engine.eligible(lead, state[row["lead_uuid"]], pred)
+            except ImportError:
+                raise HTTPException(503, "Action policy unavailable") from None
+            if not any(a["action_id"] == target["action"] for a in options):
+                raise HTTPException(409, "Action no longer eligible")
         product = target["product_uuid"]
     item = (
         db.one("products", product_uuid=product, is_active="true") if product else None

@@ -1,4 +1,5 @@
 from pathlib import Path
+from uuid import UUID
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -30,6 +31,8 @@ class Settings(BaseSettings):
     followup_cooldown_hours: int = Field(24, ge=1)
     frontend_url: str = "http://localhost:3000"
     model_path: Path = ROOT / "artifacts/models"
+    ml_compatible_business_uuid: UUID | None = None
+    verified_history_business_uuid: UUID | None = None
 
     @field_validator("frontend_url")
     @classmethod

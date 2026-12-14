@@ -6,8 +6,10 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import AwareDatetime, Field, ValidationError
+from pydantic import AwareDatetime, Field, ValidationError, model_validator
 
+from . import engine
+from .config import settings
 from .crm import Features, Input, Money, Origin, Text
 from .database import DB
 
@@ -15,9 +17,9 @@ router = APIRouter(tags=["Intelligence and campaigns"])
 
 
 class Prediction(Input):
-    prediction_mode: Literal["MODEL"]
+    prediction_mode: Literal["MODEL", "HEURISTIC"]
     conversion_probability: float | None = Field(None, ge=0, le=1)
-    priority_score: float
+    priority_score: float = Field(ge=0, le=100)
     priority_category: Text
     segment: Text | None = None
     model_version: Text
@@ -26,6 +28,15 @@ class Prediction(Input):
     recommended_action: dict
     validation_domain: Text
     provenance: dict
+
+    @model_validator(mode="after")
+    def validate_mode(self):
+        if self.prediction_mode == "HEURISTIC" and (
+            self.conversion_probability is not None
+            or self.feature_contributions is not None
+        ):
+            raise ValueError("Heuristics cannot report probabilities or SHAP")
+        return self
 
 
 class Campaign(Input):
@@ -59,6 +70,10 @@ def invoke(request, name, payload, schema):
         raise HTTPException(503, f"{name} adapter is not connected")
     try:
         return schema.model_validate(engine(payload))
+    except ImportError:
+        raise HTTPException(
+            503, "Install the intelligence package and dependencies"
+        ) from None
     except ValidationError:
         raise HTTPException(502, "Intelligence response violates contract") from None
     except ValueError:
@@ -71,21 +86,37 @@ def snapshot(row):
     ).model_dump()
 
 
+def predict_rows(request, db, rows, evidence):
+    native = getattr(request.app.state, "predictor", None) is engine.predict
+    states = engine.contact_states(db, rows) if native else {}
+    predictions = []
+    for uid, row in rows.items():
+        features = snapshot(row)
+        payload = {"lead_uuid": uid, "features": features}
+        if native:
+            payload.update(
+                lead=row,
+                state=states[uid],
+                evidence=evidence.get(UUID(uid), engine.Evidence()).data(),
+                compatible=str(settings.ml_compatible_business_uuid) == db.business,
+            )
+        result = invoke(request, "predictor", payload, Prediction)
+        predictions.append(
+            dict(
+                result.model_dump(mode="json"), lead_uuid=uid, feature_snapshot=features
+            )
+        )
+    return predictions
+
+
 @router.post("/predictions/{uid}/score")
-def score(uid: UUID, db: DB, request: Request):
+def score(uid: UUID, db: DB, request: Request, evidence: engine.Evidence | None = None):
     db.require()
-    features = snapshot(db.one("leads", lead_uuid=uid))
-    result = invoke(
-        request, "predictor", {"lead_uuid": str(uid), "features": features}, Prediction
+    row = db.one("leads", lead_uuid=uid)
+    predictions = predict_rows(
+        request, db, {str(uid): row}, {uid: evidence} if evidence else {}
     )
-    return db.insert(
-        "lead_predictions",
-        dict(
-            result.model_dump(mode="json"),
-            lead_uuid=str(uid),
-            feature_snapshot=features,
-        ),
-    )
+    return db.insert("lead_predictions", predictions[0])
 
 
 @router.get("/predictions/{uid}/history")
@@ -99,37 +130,28 @@ def scores(uid: UUID, db: DB):
 
 class Batch(Input):
     lead_uuids: list[UUID] = Field(min_length=1, max_length=100)
+    evidence: dict[UUID, engine.Evidence] = Field(default_factory=dict, max_length=100)
 
 
 @router.post("/predictions/batch")
 def batch(body: Batch, db: DB, request: Request):
     db.require()
-    predictions = []
+    if set(body.evidence) - set(body.lead_uuids):
+        raise HTTPException(422, "Evidence must belong to a requested lead")
     ids = list(dict.fromkeys(map(str, body.lead_uuids)))
     rows = db.rows(
         "leads",
-        select="lead_uuid," + ",".join(Features.model_fields),
+        select="lead_uuid,status,product_uuid,marketing_consent,"
+        + ",".join(Features.model_fields),
         lead_uuid="in.(" + ",".join(ids) + ")",
         order="lead_uuid",
     )
     by_id = {r["lead_uuid"]: r for r in rows}
     if set(ids) - by_id.keys():
         raise HTTPException(404, "Lead not found in this workspace")
-    for uid in ids:
-        features = snapshot(by_id[uid])
-        result = invoke(
-            request,
-            "predictor",
-            {"lead_uuid": str(uid), "features": features},
-            Prediction,
-        )
-        predictions.append(
-            dict(
-                result.model_dump(mode="json"),
-                lead_uuid=str(uid),
-                feature_snapshot=features,
-            )
-        )
+    predictions = predict_rows(
+        request, db, {uid: by_id[uid] for uid in ids}, body.evidence
+    )
     return db.insert("lead_predictions", predictions)
 
 
@@ -168,7 +190,7 @@ def optimise(uid: UUID, db: DB, request: Request):
     candidates = {}
     for lid, r in leads.items():
         pred = latest.get(lid)
-        if not pred or pred["prediction_mode"] != "MODEL":
+        if not pred or pred["prediction_mode"] not in ("MODEL", "HEURISTIC"):
             continue
         try:
             previous = snapshot(pred["feature_snapshot"])
@@ -184,6 +206,16 @@ def optimise(uid: UUID, db: DB, request: Request):
             }
     if not candidates:
         raise HTTPException(409, "No eligible prospects with current scores")
+    if getattr(request.app.state, "optimiser", None) is engine.optimise:
+        if db.one("business_profiles")["currency"] != "INR":
+            raise HTTPException(422, "The campaign solver requires INR economics")
+        states = engine.contact_states(db, {key: leads[key] for key in candidates})
+        for key, item in candidates.items():
+            item.update(
+                lead=leads[key],
+                state=states[key],
+                product=products[item["product_uuid"]],
+            )
     plan = invoke(
         request,
         "optimiser",

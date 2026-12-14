@@ -3,10 +3,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from . import campaigns, crm, followups, marketing
+from . import campaigns, crm, engine, followups, marketing
 from .config import settings
 
 app = FastAPI(title="GrowthPilot X", version="0.1.0")
+app.state.predictor = engine.predict
+app.state.optimiser = engine.optimise
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[settings.frontend_url],

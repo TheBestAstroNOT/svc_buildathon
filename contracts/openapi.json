@@ -1268,6 +1268,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Evidence"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Evidence"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -1930,6 +1947,73 @@
         }
       }
     },
+    "/api/v1/campaigns/{uid}/draft-followups": {
+      "post": {
+        "tags": [
+          "Follow-ups"
+        ],
+        "summary": "Draft Followups",
+        "description": "Generate one shared email for a selected group of matching allocations.",
+        "operationId": "draft_followups_api_v1_campaigns__uid__draft_followups_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Uid"
+            }
+          },
+          {
+            "name": "x-business-uuid",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "X-Business-Uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftBatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/followups": {
       "get": {
         "tags": [
@@ -2300,6 +2384,17 @@
             "maxItems": 100,
             "minItems": 1,
             "title": "Lead Uuids"
+          },
+          "evidence": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "propertyNames": {
+              "format": "uuid"
+            },
+            "type": "object",
+            "maxProperties": 100,
+            "title": "Evidence"
           }
         },
         "additionalProperties": false,
@@ -2552,6 +2647,26 @@
         ],
         "title": "Copy"
       },
+      "DraftBatch": {
+        "properties": {
+          "target_uuids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 25,
+            "minItems": 1,
+            "title": "Target Uuids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "target_uuids"
+        ],
+        "title": "DraftBatch"
+      },
       "Event": {
         "properties": {
           "target_uuid": {
@@ -2620,6 +2735,93 @@
           "deduplication_key"
         ],
         "title": "Event"
+      },
+      "Evidence": {
+        "properties": {
+          "purchase_intent": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "high",
+                  "medium",
+                  "low",
+                  "none"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purchase Intent"
+          },
+          "engagement_level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "high",
+                  "medium",
+                  "low",
+                  "none"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engagement Level"
+          },
+          "product_suitability": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "strong",
+                  "moderate",
+                  "weak",
+                  "none"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Suitability"
+          },
+          "response_behavior": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "positive",
+                  "neutral",
+                  "negative",
+                  "no_response"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Response Behavior"
+          },
+          "days_since_last_interaction": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days Since Last Interaction"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Evidence"
       },
       "HTTPValidationError": {
         "properties": {

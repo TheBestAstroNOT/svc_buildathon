@@ -1,6 +1,6 @@
 from decimal import Decimal
 from unittest.mock import Mock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -34,6 +34,108 @@ def owner():
     db = database.Workspace(B, U, "OWNER")
     app.dependency_overrides[database.workspace] = lambda: db
     return db
+
+
+@pytest.mark.parametrize(
+    "case,code",
+    [
+        ("ok", 200),
+        ("retry", 200),
+        ("mixed", 422),
+        ("foreign", 404),
+        ("revoked", 409),
+        ("draft", 409),
+        ("viewer", 403),
+        ("quota", 429),
+        ("partial", 200),
+        ("oversized", 422),
+    ],
+)
+def test_campaign_drafts(owner, monkeypatch, case, code):
+    first, second = str(uuid4()), str(uuid4())
+    target = {
+        "target_uuid": first,
+        "lead_uuid": L,
+        "product_uuid": P,
+        "channel": "email",
+        "action": "invite",
+    }
+    other = dict(
+        target,
+        target_uuid=second,
+        lead_uuid=U,
+        action="call" if case == "mixed" else "invite",
+    )
+    if case == "viewer":
+        owner.role = "VIEWER"
+    owner.one = Mock(
+        return_value={"status": "DRAFT" if case == "draft" else "APPROVED"}
+    )
+
+    def rows(table, **filters):
+        if table == "campaign_targets":
+            assert filters["campaign_uuid"] == "eq." + B
+            return [target] if case == "foreign" else [target, other]
+        if table == "followups":
+            return (
+                [target, other]
+                if case == "retry"
+                else [target]
+                if case == "partial"
+                else []
+            )
+        assert table == "leads"
+        assert filters["marketing_consent"] == "eq.true"
+        assert filters["product_uuid"] == "eq." + P
+        assert filters["status"] == "not.in.(CONVERTED,LOST)"
+        return (
+            [{"lead_uuid": U}]
+            if case in ("revoked", "partial")
+            else [{"lead_uuid": U}, {"lead_uuid": L}]
+        )
+
+    owner.rows = rows
+    owner.insert = Mock(side_effect=lambda table, data: data)
+    owner.audit = Mock()
+    copy = {
+        "title": "Review",
+        "content": "Details",
+        "source_references": [],
+        "quality_report": {"flags": []},
+    }
+    generate = Mock(return_value=copy)
+    if case == "quota":
+        generate.side_effect = HTTPException(429, "Quota")
+    monkeypatch.setattr(followups, "draft", generate)
+    ids = [first] * 26 if case == "oversized" else [first, second, first]
+    response = client.post(
+        f"/api/v1/campaigns/{B}/draft-followups", json={"target_uuids": ids}
+    )
+    assert response.status_code == code
+    if code != 200 or case == "retry":
+        owner.insert.assert_not_called()
+        owner.audit.assert_not_called()
+        if case != "quota":
+            generate.assert_not_called()
+        if case == "retry":
+            assert response.json() == {
+                "created": [],
+                "skipped_existing": [first, second],
+            }
+        return
+    generate.assert_called_once()
+    brief = generate.call_args.args[1]
+    assert str(brief.campaign_uuid) == B and brief.objective == "invite"
+    assert L not in brief.model_dump_json() and U not in brief.model_dump_json()
+    owner.insert.assert_called_once()
+    owner.audit.assert_called_once_with("FOLLOWUPS_DRAFTED", "campaigns", UUID(B))
+    created = response.json()["created"]
+    assert [r["target_uuid"] for r in created] == (
+        [second] if case == "partial" else [first, second]
+    )
+    assert all(r["is_test"] and r["status"] == "PENDING_APPROVAL" for r in created)
+    assert len({r["idempotency_key"] for r in created}) == len(created)
+    assert created[-1] == followups.pending_email(U, second, copy)
 
 
 def test_api():
@@ -118,7 +220,8 @@ def test_create_lead(owner, monkeypatch):
     assert writes[1]["actor_uuid"] == U
 
 
-def test_missing_engine(owner):
+def test_missing_engine(owner, monkeypatch):
+    monkeypatch.setitem(app.state._state, "predictor", None)
     owner.one = lambda *a, **kw: crm.Features().model_dump()
     assert client.post(f"/api/v1/predictions/{L}/score").status_code == 503
 
@@ -141,7 +244,7 @@ def test_prediction_adapter(owner, monkeypatch):
             "provenance": {},
         }
 
-    monkeypatch.setattr(app.state, "predictor", engine, raising=False)
+    monkeypatch.setitem(app.state._state, "predictor", engine)
     res = client.post(f"/api/v1/predictions/{L}/score")
     assert res.status_code == 200
     assert res.json()["conversion_probability"] is None
@@ -387,7 +490,7 @@ def test_optimiser(case, expected, owner, monkeypatch):
             "targets": [target, target] if case == "duplicate" else [target],
         }
 
-    monkeypatch.setattr(app.state, "optimiser", engine, raising=False)
+    monkeypatch.setitem(app.state._state, "optimiser", engine)
     result = client.post(f"/api/v1/campaigns/{B}/optimise")
     assert result.status_code == expected
     assert owner.update.called == (expected == 200)
@@ -432,7 +535,7 @@ def test_partial_edits(owner):
 def test_batch_checks_scope_before_scoring(owner, monkeypatch):
     owner.rows = Mock(return_value=[dict(crm.Features().model_dump(), lead_uuid=L)])
     engine = Mock()
-    monkeypatch.setattr(app.state, "predictor", engine, raising=False)
+    monkeypatch.setitem(app.state._state, "predictor", engine)
     res = client.post("/api/v1/predictions/batch", json={"lead_uuids": [L, L, U]})
     assert res.status_code == 404
     engine.assert_not_called()

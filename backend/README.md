@@ -38,8 +38,8 @@ the seed there. Get the workspace UUID from GET /api/v1/businesses after login.
 Its 500 fictional leads include 50 at the converted stage. Of those,
 43 have attributed campaign conversion events. Use `origin=DEMO` for
 campaign reports. The seven other converted leads have no attribution.
-An active demo owner was provisioned separately via Auth. Its local login
-is in the ignored demo-owner.env file. Keep that file off shared drives
+An active demo owner was provisioned separately via Auth. The optional local login
+file demo-owner.env is absent from this checkout. Keep that file off shared drives
 and out of version control. The fictional email cannot receive password resets.
 The hosted catalog was added through the authenticated API, so its document
 UUID differs from the deterministic replay. Both contain five documents.
@@ -50,11 +50,38 @@ After review, an administrator can associate an existing test Auth user with the
 
 ## Intelligence integration
 
-No teammate implementation is bundled. Register synchronous callables on app.state.predictor and app.state.optimiser during startup after agreeing the contract. See [campaigns.py](app/campaigns.py). The predictor receives lead_uuid plus a features dictionary with all five fields, including nulls. Return the Prediction shape. Raise ValueError for unsupported input. The optimiser receives campaign and candidates containing lead_uuid, product_uuid, prediction and margin. Return the Plan shape. No raw contacts are needed. Missing adapters fail closed. Only model scores with current features are considered.
+FastAPI registers [backend adapters](app/engine.py) for the intelligence package from commit `c3e5ce4`. The team source and model stay outside this branch. The base API uses Python 3.11. For model inference use the isolated Python 3.12 environment with the training version of scikit-learn. Python 3.11 with scikit-learn 1.9.1 raises estimator compatibility warnings.
+
+For a fresh Windows checkout, fetch the intelligence branch and place the trusted GrowthPilotX_Intelligence_Complete_v1.0.zip in the ignored `backend/generated/` folder as `intelligence-v1.zip`. Never load an untrusted joblib bundle. Run these commands from the project root. The preparation script checks the manifest, commit and pinned model digest. It copies reviewed Python sources from Git into the ignored .venv directory and places the model and metadata in artifacts/models. It refuses to overwrite different files.
+
+```powershell
+git fetch origin feature/intelligence
+uv venv --python 3.12 backend/generated/runtime312
+$py = "backend/generated/runtime312/Scripts/python.exe"
+uv pip install --python $py -r backend/requirements-intelligence.txt
+& $py backend/prepare_intelligence.py
+$env:PYTHONPATH = "$PWD/backend;$PWD/.venv"
+& $py -m pytest -q backend/tests
+& $py -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+On this machine the runtime and bundle are prepared. Reuse the last four commands after setting `$py`. The integrated tests need the engine, and reference replay needs the ZIP. Check skipped tests when testing other environments.
+
+Two independent server settings default to unset. Set `ML_COMPATIBLE_BUSINESS_UUID` only for a workspace whose acquisition categories, website time units and feature meanings are compatible with training. Set `VERIFIED_HISTORY_BUSINESS_UUID` only when the workspace's consent and contact records are authoritative. Restart after changing settings. For the isolated SkillForge simulation both settings were supplied in process only. Unverified history blocks outbound choices. Phone consent is unknown, so the solver considers email actions only.
+
+POST `/api/v1/predictions/{uid}/score` optionally accepts an evidence object with purchase_intent, engagement_level, product_suitability, response_behavior and days_since_last_interaction. Use only documented CRM evidence. POST `/api/v1/predictions/batch` accepts up to 100 lead_uuids and an optional evidence dictionary keyed by lead UUID. The adapter preserves missing features. MODEL results include native CatBoost SHAP in log odds and source validation scope. HEURISTIC results have no probability or SHAP. Sparse evidence produces a cold-start segment. Converted and lost leads return 422. A model load failure returns 503.
+
+POST `/api/v1/campaigns/{uid}/optimise` uses current scores, product economics, the INR budget and a shared contact snapshot. Conflicting outreach and cooldowns block selection. Review scenario assumptions and analytical risk on the campaign before approving. The solver uses assumed response rates. Its projected contribution stays separate from recorded campaign events. The follow-up workflow rechecks policy at approval, scheduling and dispatch.
 
 Campaign planning claims a DRAFT then writes allocations as a batch. These are separate REST operations. If the write fails, inspect PLANNED campaigns and the audit trail before retrying. Approval requires targets. Audit inserts are separate from data mutations. Add transactional database functions before relying on atomic multi-table writes.
 
 ## Content and delivery
+
+### Draft campaign emails
+
+As an owner, select up to 25 email targets from GET `/api/v1/campaigns/{uid}/targets` with the same product and action. POST `/api/v1/campaigns/{uid}/draft-followups` with a JSON body of the form `{"target_uuids":["<target UUID>"]}`. The campaign must be APPROVED or ACTIVE. The server checks current consent, lifecycle and product before generating one shared draft using the campaign objective, allocation action and product knowledge. It never includes lead contacts in the brief.
+
+The response contains `created` rows and `skipped_existing` target IDs. Any previous follow-up, including a cancelled one, counts as existing. Concurrent inserts may return 409. Refresh the queue before retrying. New test emails stay in PENDING_APPROVAL for individual review. No scheduling or sending occurs here. The audit entry is a separate database write.
 
 The local Gemini configuration uses `gemini-3.1-flash-lite` with the Google GenAI SDK. Only send approved fictional material to the free tier. Do not include personal data or confidential information in prompts or uploaded documents.
 
@@ -76,4 +103,4 @@ Follow-up scheduling and dispatch reject approvals that predate the latest conse
 
 On 14 December 2026 a Gemini draft using the AI/ML course sheet and catalog was reviewed, approved and scheduled in the demo workspace. A separate worker called `run_due` with both business_uuid and followup_uuid and enabled scheduling only within that process. It claimed one job in one attempt. Supabase stored SENT and a TEST interaction for provider acceptance. The Resend dashboard independently reported Delivered. No recurring dispatch is enabled. The sending-only credential uses the test sender and cannot read delivery status. Test email delivery does not count toward marketing outcomes.
 
-Unit tests use isolated fixtures and mocked HTTP. Do not run the database test SQL on a populated project. The local database replay used temporary PGlite with stand-in Supabase roles. Separate authenticated checks on 14 December 2026 verified the hosted demo, cross-workspace denial, CSV preview, analytics, catalog upload and live Gemini draft generation through FastAPI. The intelligence adapters still require integration checks.
+Unit tests use isolated fixtures and mocked HTTP. Do not run the database test SQL on a populated project. The local database replay used temporary PGlite with stand-in Supabase roles. Separate authenticated checks on 14 December 2026 verified the hosted demo, cross-workspace denial, CSV preview, analytics, catalog upload and live Gemini draft generation through FastAPI. The intelligence tests replay the 500 fictional handoff cases and exercise scoring through allocation, drafting, approval, simulated provider acceptance and analytics. The handoff population is separate from the hosted demo.
