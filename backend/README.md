@@ -134,6 +134,22 @@ The receiver checks the raw body, Svix ID, timestamp and signature with a five-m
 
 Each verified callback writes a SYSTEM audit entry with a deterministic UUID derived from the Svix ID. Replaying the same event returns success without another entry. The record stores the outcome and provider timestamp and omits recipient, subject and SMTP diagnostic text. Delivery history is newest first by provider time. Negative events win timestamp ties. A null delivery_status means there is no verified outcome. SENT records provider acceptance. DELIVERED indicates acceptance by the receiving mail server. Test outcomes stay outside campaign revenue, conversions and consent decisions.
 
+### Resend incoming replies
+
+Enable receiving on a dedicated Resend domain or use the Resend-provided inbox domain. Subscribe the existing signed webhook to `email.received`. Set these variables privately on the API service and restart it. Configure the same reply domain and token secret in the send worker.
+
+| Setting | Purpose |
+|---|---|
+| `RESEND_REPLY_DOMAIN` | Receiving domain only, without a scheme or mailbox name |
+| `RESEND_REPLY_TOKEN_SECRET` | Stable random secret of at least 32 bytes for signing each Reply-To address |
+| `RESEND_INBOUND_API_KEY` | Resend credential with permission to read received email, held by the API only |
+
+The existing `RESEND_WEBHOOK_SECRET` verifies the inbound callback. New follow-ups sent with reply routing configured include a signed Reply-To address bound to the follow-up and intended recipient. Existing messages sent without that address cannot be correlated by this integration. Keep the reply token secret stable while older replies need to be accepted. See [Resend receiving](https://resend.com/docs/dashboard/receiving/introduction) and [received email retrieval](https://resend.com/docs/api-reference/emails/retrieve-received-email).
+
+Read classified replies from `GET /api/v1/leads/{uid}/interactions`. Each reply carries its linked follow-up, intent, origin and provider reference. Classification uses rules on the unquoted plain-text reply. HTML-only replies, text longer than 6,000 characters and ambiguous replies fall back to OTHER. The received-email API response has a 1 MiB processing limit. Email bodies, headers, subjects and attachments stay out of CRM records and Gemini. The worker sends only test emails in the current configuration, so their replies use TEST and cannot change consent.
+
+For an observed reply, an explicit opt-out from the matching sender with Resend-reported DMARC pass saves an OPT_OUT interaction and clears marketing consent. An opt-out without DMARC pass is visible as a REPLY with OPT_OUT intent for manual review. Provider retries deduplicate by email ID and can resume a failed consent write. A newer consent decision supersedes a delayed reply. The send worker rechecks current consent before submitting any due job.
+
 ## Verification
 
 On 14 December 2026, two approved test follow-ups were submitted to Resend's delivery and bounce simulators. The hosted webhook returned HTTP 200 for both callbacks. The authenticated delivery API returned DELIVERED and BOUNCED, and the audit log contained one entry per result. The provider failure path is exercised by the signed webhook tests.

@@ -11,6 +11,7 @@ from fastapi import APIRouter, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import AwareDatetime, BaseModel, ValidationError
 
+from . import inbound
 from .config import settings
 from .database import DB, call
 from .responses import Error, FollowupStatus
@@ -138,13 +139,30 @@ def record(message_id: str, email_id: UUID, event: Notification) -> Receipt:
                         "type": "object",
                         "required": ["type", "created_at", "data"],
                         "properties": {
-                            "type": {"type": "string", "enum": list(OUTCOMES)},
+                            "type": {
+                                "type": "string",
+                                "enum": [*OUTCOMES, "email.received"],
+                            },
                             "created_at": {"type": "string", "format": "date-time"},
                             "data": {
                                 "type": "object",
                                 "required": ["email_id"],
                                 "properties": {
-                                    "email_id": {"type": "string", "format": "uuid"}
+                                    "email_id": {"type": "string", "format": "uuid"},
+                                    "from": {
+                                        "type": "string",
+                                        "description": "Sender for email.received",
+                                    },
+                                    "to": {
+                                        "type": "array",
+                                        "items": {"type": "string"},
+                                        "description": "Recipients for email.received",
+                                    },
+                                    "received_for": {
+                                        "type": "array",
+                                        "items": {"type": "string"},
+                                        "description": "Envelope recipients when present",
+                                    },
                                 },
                             },
                         },
@@ -169,11 +187,18 @@ async def resend(
     verify(bytes(raw), svix_id, svix_timestamp, svix_signature)
     try:
         event = Notification.model_validate_json(raw)
-        if event.type not in OUTCOMES:
+        if event.type not in OUTCOMES and event.type != "email.received":
             return Receipt(result="ignored")
         email_id = UUID(str(event.data.get("email_id")))
     except (ValidationError, ValueError):
         raise HTTPException(400, "Invalid event payload") from None
+    if event.type == "email.received":
+        if event.created_at > datetime.now(UTC) + timedelta(minutes=5):
+            raise HTTPException(400, "Invalid event timestamp")
+        result = await run_in_threadpool(
+            inbound.process, email_id, event.created_at, event.data
+        )
+        return Receipt(result=result)
     return await run_in_threadpool(record, svix_id, email_id, event)
 
 

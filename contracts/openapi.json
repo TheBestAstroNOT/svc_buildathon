@@ -177,7 +177,8 @@
                     "enum": [
                       "email.delivered",
                       "email.bounced",
-                      "email.failed"
+                      "email.failed",
+                      "email.received"
                     ]
                   },
                   "created_at": {
@@ -193,6 +194,24 @@
                       "email_id": {
                         "type": "string",
                         "format": "uuid"
+                      },
+                      "from": {
+                        "type": "string",
+                        "description": "Sender for email.received"
+                      },
+                      "to": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Recipients for email.received"
+                      },
+                      "received_for": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Envelope recipients when present"
                       }
                     }
                   }

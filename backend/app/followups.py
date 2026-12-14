@@ -7,7 +7,7 @@ import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import AwareDatetime, EmailStr, Field, TypeAdapter
 
-from . import engine
+from . import engine, inbound
 from . import responses as out
 from .config import settings
 from .crm import Input, Text
@@ -352,6 +352,7 @@ def test_recipient():
 def dispatch(db: Workspace, job):
     recipient = test_recipient()
     uid = job["followup_uuid"]
+    reply_address = inbound.reply_to(UUID(uid), recipient)
     try:
         row = db.update(
             "followups",
@@ -425,6 +426,7 @@ def dispatch(db: Workspace, job):
                 "to": [recipient],
                 "subject": "[TEST] " + row["subject"],
                 "text": row["body"],
+                **({"reply_to": [reply_address]} if reply_address else {}),
             },
         )
         if 400 <= response.status_code < 500 and response.status_code not in (408, 409):

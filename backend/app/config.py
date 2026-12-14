@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     gemini_model: str = ""
     resend_api_key: SecretStr = SecretStr("")
     resend_webhook_secret: SecretStr = SecretStr("")
+    resend_inbound_api_key: SecretStr = SecretStr("")
+    resend_reply_domain: str = ""
+    resend_reply_token_secret: SecretStr = SecretStr("")
     email_from: str = ""
     test_email_recipient: str = ""
     email_test_mode: bool = True
