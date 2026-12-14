@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     supabase_service_role_key: SecretStr = SecretStr("")
     gemini_api_key: SecretStr = SecretStr("")
     gemini_model: str = ""
+    api_requests_per_user_per_minute: int = Field(120, ge=1, le=300)
+    gemini_requests_per_user_per_minute: int = Field(4, ge=1, le=120)
+    gemini_requests_per_workspace_per_minute: int = Field(8, ge=1, le=120)
+    gemini_requests_per_service_per_minute: int = Field(12, ge=1, le=120)
     resend_api_key: SecretStr = SecretStr("")
     resend_webhook_secret: SecretStr = SecretStr("")
     resend_inbound_api_key: SecretStr = SecretStr("")

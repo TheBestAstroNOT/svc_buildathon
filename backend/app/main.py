@@ -15,6 +15,7 @@ app.add_middleware(
     allow_origins=[settings.frontend_url],
     allow_methods=["GET", "POST", "PATCH"],
     allow_headers=["Authorization", "Content-Type", "X-Business-UUID"],
+    expose_headers=["Retry-After"],
 )
 
 
@@ -51,6 +52,18 @@ for module in (crm, marketing, dashboard, campaigns, followups, webhooks):
         prefix="/api/v1",
         responses={
             code: {"model": out.Error}
-            for code in (401, 403, 404, 409, 422, 429, 500, 502, 503)
+            for code in (401, 403, 404, 409, 422, 500, 502, 503)
+        }
+        | {
+            429: {
+                "model": out.Error,
+                "description": "Request budget exhausted or upstream provider rate limited",
+                "headers": {
+                    "Retry-After": {
+                        "description": "Seconds before retrying when a retry time is available.",
+                        "schema": {"type": "integer", "minimum": 1},
+                    }
+                },
+            }
         },
     )

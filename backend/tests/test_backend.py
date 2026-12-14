@@ -402,7 +402,7 @@ def test_grounded_draft(owner, monkeypatch, course):
         else [dict(d, version=1) for d in rows["knowledge_documents"]]
     )
 
-    def fake_generate(instruction, context, schema):
+    def fake_generate(db, instruction, context, schema):
         assert len(context["excerpts"]) == 2
         for excerpt in context["excerpts"]:
             assert course in excerpt and str(product["price"]) in excerpt

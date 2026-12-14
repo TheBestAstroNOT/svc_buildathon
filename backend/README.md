@@ -81,6 +81,23 @@ Campaign planning saves the solver output in the draft's assumptions under the r
 
 The SkillForge demo API runs at [https://api-production-35a14b60.up.railway.app](https://api-production-35a14b60.up.railway.app). The deployed service currently allows browser requests from `http://localhost:3000`. Update `FRONTEND_URL` to the team's deployed frontend origin when it is available.
 
+### API request limits
+
+Each rolling 60-second window allows the following requests by default. Change these settings through backend environment variables and restart the service.
+
+| Environment variable | Default per minute | Applies to |
+|---|---:|---|
+| `API_REQUESTS_PER_USER_PER_MINUTE` | 120 | Authenticated API requests per Supabase user |
+| `GEMINI_REQUESTS_PER_USER_PER_MINUTE` | 4 | Gemini attempts per user across workspaces |
+| `GEMINI_REQUESTS_PER_WORKSPACE_PER_MINUTE` | 8 | Gemini attempts shared by workspace members |
+| `GEMINI_REQUESTS_PER_SERVICE_PER_MINUTE` | 12 | Gemini attempts shared across the API process |
+
+Content generation, single follow-ups, campaign batches and AI reply classification share the Gemini budgets. A campaign batch that generates one shared draft uses one attempt. Local rule-based reply classification uses only the ordinary API budget. Each attempted Gemini call consumes capacity and the SDK does not automatically retry it.
+
+Local limits return HTTP 429 with `Retry-After` in seconds, which browser clients can read. Upstream 429s preserve a positive numeric `Retry-After` if Gemini supplies one. These application defaults do not determine Google's project quota. See [Gemini rate limits](https://ai.google.dev/gemini-api/docs/rate-limits).
+
+The budgets run in memory and reset on a process restart. Run one replica with one Uvicorn worker for the configured service-wide budget to apply across Railway. Multiple replicas or workers need a shared limiter. This layer starts counting after Supabase verifies the token. Health, docs and Resend webhooks are outside these budgets.
+
 From the repository root, run `python backend/stage_deployment.py` after placing the reviewed handoff ZIP in the ignored directory documented above. The script prints a fresh upload directory. It includes the backend, the pinned intelligence code and three verified model files. Upload that directory to the linked backend service with `railway up <directory> --path-as-root --no-gitignore`. The Docker image uses Python 3.12, verifies the model during build, and listens on Railway's assigned port. Railway checks `/health` before routing traffic.
 
 Set the service variables in Railway before exposing the API over HTTPS. Supply the Supabase URL and keys for the demo project, Gemini key and model, and the frontend origin through `FRONTEND_URL`. Configure the two workspace UUID settings from the intelligence section for the approved demo workspace. Keep `SCHEDULER_ENABLED=false` and `EMAIL_TEST_MODE=true` for the API service. Configure `RESEND_WEBHOOK_SECRET` after registering the HTTPS endpoint. Use Railway's variable editor or `railway variable set NAME --stdin` for credentials. The upload directory contains code and model files only.

@@ -187,7 +187,7 @@ def test_engine_flow(workspace, monkeypatch, predictive):
     assert data["campaign_events"] == []
     post(path + "/approve")
 
-    def generate(instruction, context, schema):
+    def generate(db, instruction, context, schema):
         assert (
             context["excerpts"] and context["campaign_objective"] == "Course enquiries"
         )

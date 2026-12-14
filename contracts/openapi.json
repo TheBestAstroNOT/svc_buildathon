@@ -294,16 +294,6 @@
               }
             }
           },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -326,6 +316,25 @@
           },
           "503": {
             "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1.0
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -437,16 +446,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -476,6 +475,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -569,16 +587,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -608,6 +616,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       },
@@ -705,16 +732,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -744,6 +761,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -853,16 +889,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -892,6 +918,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -1039,16 +1084,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -1078,6 +1113,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       },
@@ -1175,16 +1229,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -1214,6 +1258,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -1313,16 +1376,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -1352,6 +1405,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       },
@@ -1459,16 +1531,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -1498,6 +1560,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -1601,16 +1682,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -1640,6 +1711,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       },
@@ -1747,16 +1837,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -1786,6 +1866,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -1906,16 +2005,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -1945,6 +2034,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -2070,16 +2178,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -2109,6 +2207,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -2202,16 +2319,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -2241,6 +2348,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -2340,16 +2466,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -2379,6 +2495,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -2478,16 +2613,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -2517,6 +2642,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -2616,16 +2760,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -2655,6 +2789,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -2748,16 +2901,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -2787,6 +2930,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -2906,16 +3068,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -2945,6 +3097,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -3054,16 +3225,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -3093,6 +3254,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -3213,16 +3393,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -3252,6 +3422,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -3368,16 +3557,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -3407,6 +3586,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -3510,16 +3708,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -3549,6 +3737,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -3652,16 +3859,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -3691,6 +3888,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -3790,16 +4006,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -3829,6 +4035,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       },
@@ -3920,16 +4145,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -3959,6 +4174,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -4063,16 +4297,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -4102,6 +4326,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -4205,16 +4448,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -4244,6 +4477,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -4353,16 +4605,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -4392,6 +4634,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -4491,16 +4752,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -4530,6 +4781,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -4644,16 +4914,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -4683,6 +4943,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -4792,16 +5071,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -4831,6 +5100,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -4935,16 +5223,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -4974,6 +5252,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -5084,16 +5381,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -5123,6 +5410,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -5216,16 +5522,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -5255,6 +5551,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -5345,16 +5660,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -5384,6 +5689,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -5483,16 +5807,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -5522,6 +5836,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -5631,16 +5964,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -5670,6 +5993,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -5779,16 +6121,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -5818,6 +6150,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -5927,16 +6278,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -5966,6 +6307,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -6065,16 +6425,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -6104,6 +6454,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -6204,16 +6573,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -6243,6 +6602,25 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "429": {
+            "description": "Request budget exhausted or upstream provider rate limited",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }

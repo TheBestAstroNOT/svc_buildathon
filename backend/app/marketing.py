@@ -13,6 +13,7 @@ from . import responses as out
 from .config import settings
 from .crm import Input, Text
 from .database import DB
+from .rate_limits import check_gemini
 
 router = APIRouter(tags=["Knowledge and content"])
 
@@ -132,16 +133,19 @@ def redact(text):
     return re.sub(r"\+?\d[\d ()-]{8,}\d", "[phone]", text)
 
 
-def generate(instruction, context, schema):
+def generate(db, instruction, context, schema):
     if not settings.gemini_api_key or not settings.gemini_model:
         raise HTTPException(503, "Configure GEMINI_API_KEY and GEMINI_MODEL")
+    check_gemini(db.user, db.business)
     from google import genai
     from google.genai import errors, types
 
     try:
         with genai.Client(
             api_key=settings.gemini_api_key.get_secret_value(),
-            http_options=types.HttpOptions(timeout=30000),
+            http_options=types.HttpOptions(
+                timeout=30000, retry_options=types.HttpRetryOptions(attempts=1)
+            ),
         ) as client:
             result = client.models.generate_content(
                 model=settings.gemini_model,
@@ -156,7 +160,14 @@ def generate(instruction, context, schema):
             return schema.model_validate_json(result.text)
     except errors.APIError as exc:
         if exc.code == 429:
-            raise HTTPException(429, "Gemini quota exhausted or rate limited") from None
+            response_headers = getattr(exc.response, "headers", {})
+            retry = response_headers.get("Retry-After", "")
+            headers = {"Cache-Control": "no-store"}
+            if re.fullmatch(r"[0-9]{1,9}", retry) and int(retry) > 0:
+                headers["Retry-After"] = str(int(retry))
+            raise HTTPException(
+                429, "Gemini quota exhausted or rate limited", headers=headers
+            ) from None
         if exc.code in (401, 403, 404):
             raise HTTPException(
                 503, "Check Gemini key permissions and model access"
@@ -218,6 +229,7 @@ def classify(body: Reply, db: DB):
     ):
         return Intent(intent="OPT_OUT", requires_human_attention=True)
     return generate(
+        db,
         "Classify this customer reply. Flag uncertainty for human review.",
         body.data(),
         Intent,
@@ -269,6 +281,7 @@ def draft(db, brief):
     )
     context["excerpts"] = [s.pop("text") for s in sources]
     copy = generate(
+        db,
         "Write a marketing draft for the requested platform and selected product only. "
         "Use the brief for style and purpose only. Use supplied product facts and supporting "
         "excerpts for claims. The product price is authoritative. Never invent outcomes, "

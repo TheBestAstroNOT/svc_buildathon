@@ -10,6 +10,7 @@ from fastapi import Depends, Header, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from .config import settings
+from .rate_limits import check_api
 
 bearer = HTTPBearer(auto_error=False)
 
@@ -53,7 +54,9 @@ def identity(
         raise HTTPException(401, "Bearer token required")
     token = credentials.credentials
     user = call("GET", "/auth/v1/user", user_token=token)
-    return str(UUID(user["id"])), token
+    user_uuid = str(UUID(user["id"]))
+    check_api(user_uuid)
+    return user_uuid, token
 
 
 Identity = Annotated[tuple[str, str], Depends(identity)]
