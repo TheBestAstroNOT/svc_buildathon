@@ -77,6 +77,14 @@ Campaign planning saves the solver output in the draft's assumptions under the r
 
 ## Content and delivery
 
+### Railway deployment
+
+The SkillForge demo API runs at [https://api-production-35a14b60.up.railway.app](https://api-production-35a14b60.up.railway.app). The deployed service currently allows browser requests from `http://localhost:3000`. Update `FRONTEND_URL` to the team's deployed frontend origin when it is available.
+
+From the repository root, run `python backend/stage_deployment.py` after placing the reviewed handoff ZIP in the ignored directory documented above. The script prints a fresh upload directory. It includes the backend, the pinned intelligence code and three verified model files. Upload that directory to the linked backend service with `railway up <directory> --path-as-root --no-gitignore`. The Docker image uses Python 3.12, verifies the model during build, and listens on Railway's assigned port. Railway checks `/health` before routing traffic.
+
+Set the service variables in Railway before exposing the API over HTTPS. Supply the Supabase URL and keys for the demo project, Gemini key and model, and the frontend origin through `FRONTEND_URL`. Configure the two workspace UUID settings from the intelligence section for the approved demo workspace. Keep `SCHEDULER_ENABLED=false` and `EMAIL_TEST_MODE=true` for the API service. Configure `RESEND_WEBHOOK_SECRET` after registering the HTTPS endpoint. Use Railway's variable editor or `railway variable set NAME --stdin` for credentials. The upload directory contains code and model files only.
+
 ### Draft campaign emails
 
 As an owner, select up to 25 email targets from GET `/api/v1/campaigns/{uid}/targets` with the same product and action. POST `/api/v1/campaigns/{uid}/draft-followups` with a JSON body of the form `{"target_uuids":["<target UUID>"]}`. The campaign must be APPROVED or ACTIVE. The server checks current consent, lifecycle and product before generating one shared draft using the campaign objective, allocation action and product knowledge. It never includes lead contacts in the brief.
@@ -127,6 +135,8 @@ The receiver checks the raw body, Svix ID, timestamp and signature with a five-m
 Each verified callback writes a SYSTEM audit entry with a deterministic UUID derived from the Svix ID. Replaying the same event returns success without another entry. The record stores the outcome and provider timestamp and omits recipient, subject and SMTP diagnostic text. Delivery history is newest first by provider time. Negative events win timestamp ties. A null delivery_status means there is no verified outcome. SENT records provider acceptance. DELIVERED indicates acceptance by the receiving mail server. Test outcomes stay outside campaign revenue, conversions and consent decisions.
 
 ## Verification
+
+On 14 December 2026, two approved test follow-ups were submitted to Resend's delivery and bounce simulators. The hosted webhook returned HTTP 200 for both callbacks. The authenticated delivery API returned DELIVERED and BOUNCED, and the audit log contained one entry per result. The provider failure path is exercised by the signed webhook tests.
 
 On 14 December 2026 a Gemini draft using the AI/ML course sheet and catalog was reviewed, approved and scheduled in the demo workspace. A separate worker called `run_due` with both business_uuid and followup_uuid and enabled scheduling only within that process. It claimed one job in one attempt. Supabase stored SENT and a TEST interaction for provider acceptance. The Resend dashboard independently reported Delivered. No recurring dispatch is enabled. The sending-only credential uses the test sender and cannot read delivery status. Test email delivery does not count toward marketing outcomes.
 
