@@ -7,7 +7,7 @@ from zipfile import ZipFile
 
 import httpx
 import pytest
-from app import database, demo, followups, marketing
+from app import database, demo, followups, marketing, scheduler
 from app.config import ROOT, settings
 from app.main import app
 from fastapi.testclient import TestClient
@@ -65,6 +65,12 @@ def workspace(monkeypatch):
             if k in ("order", "select", "limit", "offset", "business_uuid"):
                 continue
             actual = str(row.get(k))
+            if v == "not.is.null" and row.get(k) is None:
+                return False
+            if v.startswith("lte.") and datetime.fromisoformat(
+                actual
+            ) > datetime.fromisoformat(v[4:]):
+                return False
             if v.startswith("eq.") and actual.lower() != v[3:].lower():
                 return False
             if v.startswith("in.(") and actual not in v[4:-1].split(","):
@@ -119,6 +125,7 @@ def workspace(monkeypatch):
         raise AssertionError("Unexpected network request")
 
     monkeypatch.setattr(database, "call", call)
+    monkeypatch.setattr(followups, "call", call)
     monkeypatch.setattr(httpx, "request", blocked)
     monkeypatch.setattr(httpx, "post", blocked)
     app.dependency_overrides[database.workspace] = lambda: db
@@ -213,7 +220,6 @@ def test_engine_flow(workspace, monkeypatch, predictive):
         params={"at": (datetime.now(UTC) + timedelta(days=1)).isoformat()},
     )
     record = data["followups"][0]
-    record["scheduled_at"] = (datetime.now(UTC) - timedelta(seconds=1)).isoformat()
     monkeypatch.setattr(settings, "scheduler_enabled", True)
     monkeypatch.setattr(settings, "email_test_mode", True)
     monkeypatch.setattr(settings, "email_from", "sender@example.com")
@@ -227,7 +233,25 @@ def test_engine_flow(workspace, monkeypatch, predictive):
         )
 
     monkeypatch.setattr(httpx, "post", provider)
-    assert followups.dispatch(db, record)["status"] == "SENT"
+    from unittest.mock import Mock
+
+    def poll_once():
+        stop = Mock()
+        stop.is_set.side_effect = lambda: stop.wait.called
+        scheduler.serve(UUID(db.business), stop)
+        stop.wait.assert_called_once_with(settings.scheduler_poll_seconds)
+
+    poll_once()
+    assert record["status"] == "SCHEDULED"
+    record["scheduled_at"] = (datetime.now(UTC) - timedelta(seconds=1)).isoformat()
+    assert client.get("/api/v1/followups/queue-summary").json()["due"] == 1
+    poll_once()
+    poll_once()
+    assert record["status"] == "SENT" and record["attempts"] == 1
+    assert (
+        len(data["interactions"]) == 1 and data["interactions"][0]["origin"] == "TEST"
+    )
+    assert data["audit_logs"][-1]["action"] == "DISPATCH_SENT"
     assert (
         client.get("/api/v1/" + path + "/performance").json()["outcomes"][
             "recorded_revenue"

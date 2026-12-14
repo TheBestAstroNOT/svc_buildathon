@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     test_email_recipient: str = ""
     email_test_mode: bool = True
     scheduler_enabled: bool = False
+    scheduler_poll_seconds: int = Field(30, ge=5, le=3600)
     followup_cooldown_hours: int = Field(24, ge=1)
     frontend_url: str = "http://localhost:3000"
     model_path: Path = ROOT / "artifacts/models"

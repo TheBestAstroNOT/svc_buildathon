@@ -134,6 +134,42 @@ def queue(db: DB):
     return db.rows("followups", order="scheduled_at.asc.nullslast,followup_uuid")
 
 
+@router.get("/followups/queue-summary", response_model=out.QueueSummary)
+def queue_summary(db: DB):
+    """Persisted test email counts. Review uncertain or stalled claims before retrying."""
+    db.require(owner=True)
+    checked = now()
+    jobs = db.rows(
+        "followups",
+        order="followup_uuid",
+        channel="eq.EMAIL",
+        is_test="eq.true",
+        status="in.(SCHEDULED,SENDING,FAILED)",
+        select="followup_uuid,status,scheduled_at,claimed_at,failure_reason",
+    )
+    scheduled = [
+        datetime.fromisoformat(j["scheduled_at"])
+        for j in jobs
+        if j["status"] == "SCHEDULED"
+    ]
+    sending = [j for j in jobs if j["status"] == "SENDING"]
+    return out.QueueSummary(
+        checked_at=checked,
+        scheduled=len(scheduled),
+        due=sum(at <= checked for at in scheduled),
+        next_scheduled_at=min(scheduled, default=None),
+        sending=len(sending),
+        failed=sum(j["status"] == "FAILED" for j in jobs),
+        review_required=[
+            j["followup_uuid"]
+            for j in sending
+            if j["failure_reason"]
+            or datetime.fromisoformat(j["claimed_at"])
+            <= checked - timedelta(minutes=15)
+        ],
+    )
+
+
 @router.post("/followups/generate", response_model=out.Followup)
 def compose(body: Compose, db: DB):
     db.require(owner=True)
@@ -186,7 +222,7 @@ def edit(uid: UUID, body: Copy, db: DB):
     )
 
 
-def check_message(db, row):
+def eligible_lead(db, row):
     lead = db.one("leads", lead_uuid=row["lead_uuid"])
     if not lead["marketing_consent"] or lead["status"] in ("CONVERTED", "LOST"):
         raise HTTPException(409, "Lead ineligible")
@@ -199,6 +235,11 @@ def check_message(db, row):
         )
     ):
         raise HTTPException(409, "Consent changed since approval")
+    return lead
+
+
+def check_message(db, row):
+    lead = eligible_lead(db, row)
     if not row["is_test"] or row["channel"] != "EMAIL" or not row["subject"]:
         raise HTTPException(409, "Only test emails supported")
     product = lead["product_uuid"]
@@ -294,7 +335,7 @@ def cancel(uid: UUID, db: DB):
     return result
 
 
-def dispatch(db: Workspace, job):
+def test_recipient():
     if (
         not settings.scheduler_enabled
         or not settings.email_test_mode
@@ -302,7 +343,14 @@ def dispatch(db: Workspace, job):
         or not settings.email_from
     ):
         raise RuntimeError("Test dispatch is disabled or not configured")
-    recipient = TypeAdapter(EmailStr).validate_python(settings.test_email_recipient)
+    try:
+        return TypeAdapter(EmailStr).validate_python(settings.test_email_recipient)
+    except ValueError:
+        raise RuntimeError("Configure one authorised test recipient") from None
+
+
+def dispatch(db: Workspace, job):
+    recipient = test_recipient()
     uid = job["followup_uuid"]
     try:
         row = db.update(
@@ -317,6 +365,9 @@ def dispatch(db: Workspace, job):
             updated_at="eq." + job["updated_at"],
             scheduled_at="lte." + now().isoformat(),
             is_test="eq.true",
+            channel="eq.EMAIL",
+            approved_at="not.is.null",
+            approved_by="not.is.null",
         )
     except HTTPException as exc:
         # Only a failed claim can safely be skipped as a competing worker.
@@ -325,6 +376,8 @@ def dispatch(db: Workspace, job):
         raise
     filters = {"followup_uuid": "eq." + uid, "status": "eq.SENDING"}
     try:
+        if not row.get("approved_at") or not row.get("approved_by"):
+            raise HTTPException(409, "Approval required")
         db.one(
             "business_members",
             user_uuid=row["approved_by"],
@@ -341,6 +394,9 @@ def dispatch(db: Workspace, job):
         ):
             raise HTTPException(409, "Cooldown")
         check_message(db, row)
+        # Policy and catalog reads may take time. Check the live consent decision
+        # once more immediately before handing the message to the provider.
+        eligible_lead(db, row)
     except HTTPException as e:
         if e.status_code >= 500:
             return db.update(
@@ -402,60 +458,76 @@ def dispatch(db: Workspace, job):
     )
 
 
+def process_job(job):
+    db = Workspace(job["business_uuid"], job["approved_by"], "OWNER")
+    result = dispatch(db, job)
+    if result is not None:
+        db.insert(
+            "audit_logs",
+            {
+                "actor_type": "SYSTEM",
+                "action": "DISPATCH_" + result["status"],
+                "entity_type": "followups",
+                "entity_uuid": job["followup_uuid"],
+            },
+        )
+        if result["status"] == "SENT":
+            db.insert(
+                "interactions",
+                {
+                    "lead_uuid": job["lead_uuid"],
+                    "followup_uuid": job["followup_uuid"],
+                    "channel": "EMAIL",
+                    "direction": "OUTBOUND",
+                    "kind": "PROVIDER_ACCEPTED",
+                    "origin": "TEST",
+                    "source_reference": result["provider_message_id"],
+                },
+            )
+    return result["status"] if result is not None else "SKIPPED"
+
+
+BATCH_SIZE = 25
+
+
+def due_jobs(business_uuid=None, followup_uuid=None, after=None):
+    test_recipient()
+    params = {
+        "select": "business_uuid,followup_uuid,lead_uuid,approved_by,attempts,updated_at,scheduled_at",
+        "status": "eq.SCHEDULED",
+        "channel": "eq.EMAIL",
+        "is_test": "eq.true",
+        "approved_by": "not.is.null",
+        "approved_at": "not.is.null",
+        "scheduled_at": "lte." + now().isoformat(),
+        "order": "scheduled_at,followup_uuid",
+        "limit": BATCH_SIZE,
+    }
+    if business_uuid is not None:
+        params["business_uuid"] = f"eq.{business_uuid}"
+    if followup_uuid is not None:
+        params.update(followup_uuid=f"eq.{followup_uuid}", limit=1)
+    if after:
+        # Seek past locked rows. Offset pagination skips rows when earlier jobs finish.
+        at, uid = after
+        params["or"] = (
+            f"(scheduled_at.gt.{at},and(scheduled_at.eq.{at},followup_uuid.gt.{uid}))"
+        )
+    jobs = call("GET", "/rest/v1/followups", params=params)
+    for job in jobs:
+        if (
+            business_uuid is not None and job["business_uuid"] != str(business_uuid)
+        ) or (followup_uuid is not None and job["followup_uuid"] != str(followup_uuid)):
+            raise RuntimeError("Unexpected job outside the requested scope")
+    return jobs
+
+
 def run_due(*, business_uuid: UUID | None = None, followup_uuid: UUID | None = None):
     """Run a batch or restrict dispatch to one approved job in one workspace."""
     if (business_uuid is None) != (followup_uuid is None):
         raise ValueError("One-off dispatch requires both the workspace and job UUID")
-    if not settings.scheduler_enabled or not settings.email_test_mode:
-        raise RuntimeError("Enable scheduler and test mode explicitly")
-    if not settings.email_from or not settings.resend_api_key:
-        raise RuntimeError("Missing test mail configuration")
-    TypeAdapter(EmailStr).validate_python(settings.test_email_recipient)
-    params = {
-        "status": "eq.SCHEDULED",
-        "is_test": "eq.true",
-        "scheduled_at": "lte." + now().isoformat(),
-        "order": "scheduled_at,followup_uuid",
-        "limit": 25,
-    }
-    if followup_uuid is not None:
-        params.update(
-            business_uuid=f"eq.{business_uuid}",
-            followup_uuid=f"eq.{followup_uuid}",
-            limit=1,
-        )
-    jobs = call("GET", "/rest/v1/followups", params=params)
-    for job in jobs:
-        if followup_uuid is not None and (
-            job["business_uuid"] != str(business_uuid)
-            or job["followup_uuid"] != str(followup_uuid)
-        ):
-            raise RuntimeError("Unexpected job outside the requested scope")
-        db = Workspace(job["business_uuid"], job["approved_by"], "OWNER")
-        result = dispatch(db, job)
-        if result is not None:
-            db.insert(
-                "audit_logs",
-                {
-                    "actor_type": "SYSTEM",
-                    "action": "DISPATCH_" + result["status"],
-                    "entity_type": "followups",
-                    "entity_uuid": job["followup_uuid"],
-                },
-            )
-            if result["status"] == "SENT":
-                db.insert(
-                    "interactions",
-                    {
-                        "lead_uuid": job["lead_uuid"],
-                        "followup_uuid": job["followup_uuid"],
-                        "channel": "EMAIL",
-                        "direction": "OUTBOUND",
-                        "kind": "PROVIDER_ACCEPTED",
-                        "origin": "TEST",
-                        "source_reference": result["provider_message_id"],
-                    },
-                )
+    for job in due_jobs(business_uuid, followup_uuid):
+        process_job(job)
 
 
 if __name__ == "__main__":

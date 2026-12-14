@@ -324,3 +324,13 @@ class Followup(Draft):
 class BatchDrafts(BaseModel):
     created: list[Followup]
     skipped_existing: list[UUID]
+
+
+class QueueSummary(BaseModel):
+    checked_at: AwareDatetime
+    scheduled: int
+    due: int
+    next_scheduled_at: AwareDatetime | None
+    sending: int
+    review_required: list[UUID]
+    failed: int

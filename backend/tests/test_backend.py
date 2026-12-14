@@ -1,10 +1,12 @@
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
+from threading import Event, Lock
 from unittest.mock import Mock
 from uuid import UUID, uuid4
 
 import httpx
 import pytest
-from app import campaigns, crm, database, demo, followups, marketing
+from app import campaigns, crm, database, demo, followups, marketing, scheduler
 from app.config import settings
 from app.main import app
 from fastapi import HTTPException
@@ -445,6 +447,117 @@ def test_fixtures():
 def test_worker_disabled():
     with pytest.raises(RuntimeError):
         followups.run_due()
+    with pytest.raises(RuntimeError):
+        scheduler.serve(UUID(B), Event())
+
+
+@pytest.fixture
+def test_mail(monkeypatch):
+    monkeypatch.setattr(settings, "scheduler_enabled", True)
+    monkeypatch.setattr(settings, "email_test_mode", True)
+    monkeypatch.setattr(settings, "email_from", "demo@example.com")
+    monkeypatch.setattr(settings, "test_email_recipient", "test@example.com")
+    monkeypatch.setattr(settings, "resend_api_key", SecretStr("fake"))
+
+
+def test_poll_recovery_and_pagination(test_mail, monkeypatch, caplog):
+    jobs = [
+        {"business_uuid": B, "followup_uuid": uid, "scheduled_at": STAMP}
+        for uid in (L, U, P)
+    ]
+    fetch = Mock(side_effect=[HTTPException(502, "private"), jobs[:2], jobs[2:]])
+    monkeypatch.setattr(followups, "call", fetch)
+    monkeypatch.setattr(followups, "BATCH_SIZE", 2)
+    process = Mock(side_effect=[HTTPException(409, "private"), "SKIPPED", "SENT"])
+    monkeypatch.setattr(followups, "process_job", process)
+    stop = Mock()
+    stop.is_set.side_effect = lambda: stop.wait.call_count == 3
+    scheduler.serve(UUID(B), stop)
+    assert process.call_count == 3 and "private" not in caplog.text
+    filters = fetch.call_args.kwargs["params"]
+    assert (
+        filters["business_uuid"] == "eq." + B
+        and "followup_uuid.gt." + U in filters["or"]
+    )
+    assert filters["approved_by"] == filters["approved_at"] == "not.is.null"
+    assert filters["is_test"] == "eq.true" and filters["channel"] == "eq.EMAIL"
+    assert filters["status"] == "eq.SCHEDULED" and filters["scheduled_at"].startswith(
+        "lte."
+    )
+
+
+def test_competing_workers_send_once(test_mail, owner, monkeypatch):
+    row = {
+        **MESSAGE,
+        "target_uuid": None,
+        "status": "SCHEDULED",
+        "approved_by": U,
+        "approved_at": STAMP,
+        "subject": "Demo",
+    }
+    job = row.copy()
+    lock = Lock()
+
+    def update(table, data, **filters):
+        with lock:
+            if filters["status"] != "eq." + row["status"]:
+                raise HTTPException(409, "Claim lost")
+            if data["status"] == "SENDING":
+                assert filters["updated_at"] == "eq." + job["updated_at"]
+            row.update(data)
+            return row.copy()
+
+    owner.update = update
+    owner.rows = Mock(return_value=[])
+    owner.one = Mock(
+        return_value={"marketing_consent": True, "status": "NEW", "product_uuid": None}
+    )
+    provider = Mock(
+        return_value=httpx.Response(
+            200,
+            json={"id": "test-only"},
+            request=httpx.Request("POST", "https://example.com"),
+        )
+    )
+    monkeypatch.setattr(httpx, "post", provider)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: followups.dispatch(owner, job), range(2)))
+    assert results.count(None) == 1 and row["status"] == "SENT" and row["attempts"] == 1
+    provider.assert_called_once()
+
+
+def test_summary_scope_and_review(owner):
+    owner.rows = Mock(
+        return_value=[
+            {
+                "status": "SENDING",
+                "followup_uuid": L,
+                "claimed_at": STAMP,
+                "failure_reason": "unknown",
+            },
+            {"status": "FAILED"},
+        ]
+    )
+    path = "/api/v1/followups/queue-summary"
+    owner.role = "EDITOR"
+    assert client.get(path).status_code == 403
+    owner.rows.assert_not_called()
+    owner.role = "OWNER"
+    result = client.get(path).json()
+    assert result["review_required"] == [L] and result["failed"] == 1
+    assert result["next_scheduled_at"] is None and result["due"] == 0
+
+
+def test_invalid_dispatch_configuration(test_mail, monkeypatch):
+    monkeypatch.setattr(settings, "email_test_mode", False)
+    with pytest.raises(RuntimeError):
+        scheduler.serve(UUID(B), Event())
+    monkeypatch.setattr(settings, "email_test_mode", True)
+    monkeypatch.setattr(
+        settings, "test_email_recipient", "one@example.com,two@example.com"
+    )
+    with pytest.raises(RuntimeError):
+        scheduler.serve(UUID(B), Event())
 
 
 def test_one_job_only(monkeypatch):
@@ -493,6 +606,9 @@ def test_one_job_only(monkeypatch):
         ("preflight_error", "FAILED"),
         ("provider_conflict", "SENDING"),
         ("claim_lost", None),
+        ("revoked_owner", "CANCELLED"),
+        ("late_optout", "CANCELLED"),
+        ("approval_missing", "CANCELLED"),
     ],
 )
 def test_dispatch(scenario, status, owner, monkeypatch):
@@ -531,6 +647,12 @@ def test_dispatch(scenario, status, owner, monkeypatch):
     }
     if scenario == "preflight_error":
         owner.one = Mock(side_effect=HTTPException(502, "unavailable"))
+    if scenario == "revoked_owner":
+        owner.one = Mock(side_effect=HTTPException(404, "Owner membership revoked"))
+    if scenario == "approval_missing":
+        row["approved_at"] = None
+    if scenario == "late_optout":
+        owner.one = Mock(side_effect=[{}, owner.one(), {"marketing_consent": False}])
 
     def send(url, **kwargs):
         assert kwargs["json"]["to"] == ["test@example.com"]

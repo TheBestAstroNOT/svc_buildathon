@@ -96,8 +96,25 @@ Follow-up scheduling and dispatch reject approvals that predate the latest conse
 - Configure GEMINI_API_KEY and GEMINI_MODEL for generation. POST /api/v1/knowledge/upload accepts raw octet-stream bytes plus title and kind query parameters. Use approved, non-sensitive material only. The latest 20 ready documents feed TF-IDF retrieval. Email and phone redaction is best effort. Claim checks are heuristics and require human review.
 - Owner review uses the draft's updated_at as reviewed_at. Edits invalidate approval. Schedule with a timezone-aware future instant. Social scheduling only stores calendar entries.
 - Email dispatch is disabled by default. The API never starts the worker. The separate command `python -m app.followups` processes one batch of up to 25 due jobs. It requires SCHEDULER_ENABLED=true, EMAIL_TEST_MODE=true, RESEND_API_KEY, EMAIL_FROM and a single authorised TEST_EMAIL_RECIPIENT. It never addresses the lead. Only run after explicit approval to send test messages.
-- Conditional updates claim scheduled jobs. The database prevents two simultaneous SENDING rows per lead. The worker checks approver membership, cooldown, consent and quality before sending. An ambiguous provider outcome stays SENDING for manual reconciliation. SENT means provider acceptance only. No delivery webhook, continuous timer or automatic retry is installed.
+- Conditional updates claim scheduled jobs. The database prevents two simultaneous SENDING rows per lead. The worker checks approver membership, cooldown, consent and quality before sending. An ambiguous provider outcome stays SENDING for manual reconciliation. SENT means provider acceptance only.
 - Reply classification is advisory. Record an observed OPT_OUT interaction to suppress marketing. The worker rechecks eligibility at dispatch.
+
+### Recurring test-email worker
+
+Start one dedicated process per authorised workspace. Use the same Python environment and PYTHONPATH as the API. The worker reads the persistent Supabase queue on startup and then polls every 30 seconds. Set SCHEDULER_POLL_SECONDS between 5 and 3600 to adjust the interval. The enabled flag belongs in the worker process. Starting the worker can immediately submit overdue approved emails to the configured test recipient.
+
+```powershell
+# From the repository root after setting up the intelligence runtime.
+$env:PYTHONPATH = "$PWD/backend;$PWD/.venv"
+$env:EMAIL_TEST_MODE = "true"
+$env:SCHEDULER_ENABLED = "true"
+$workspace = Read-Host "Authorised workspace UUID"
+backend/generated/runtime312/Scripts/python.exe -m app.scheduler --business $workspace
+```
+
+Each pass reads up to 25 due test emails. A full page advances the cursor past contended rows. Ctrl+C or SIGTERM lets the current job finish before stopping. Restarting picks up overdue SCHEDULED rows. A changed approval, denied eligibility or active cooldown cancels the job. The worker logs errors per job and retries failed queue reads on the next poll. FAILED and SENDING rows require manual review and are excluded from automatic retries.
+
+Owners can inspect GET `/api/v1/followups/queue-summary`. Scheduled counts include due jobs. The earliest scheduled timestamp may be overdue. The review list includes uncertain provider outcomes and claims open for at least 15 minutes. Check the provider dashboard before taking action on those IDs. The summary reflects persisted records, independent of worker uptime.
 
 ## Verification
 
