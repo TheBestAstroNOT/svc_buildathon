@@ -1,11 +1,13 @@
 import hashlib
 import io
 import json
+import logging
 import re
 from datetime import UTC
 from typing import Literal
 from uuid import UUID
 
+import httpx
 from fastapi import APIRouter, Body, HTTPException
 from pydantic import AwareDatetime, Field
 
@@ -16,6 +18,23 @@ from .database import DB
 from .rate_limits import check_gemini
 
 router = APIRouter(tags=["Knowledge and content"])
+logger = logging.getLogger(__name__)
+GEMINI_ERRORS = {
+    code: {
+        "model": out.Error,
+        "description": description,
+        "headers": {
+            "Retry-After": {
+                "description": "Seconds before retrying when Gemini supplies a retry time.",
+                "schema": {"type": "integer", "minimum": 1},
+            }
+        },
+    }
+    for code, description in (
+        (503, "Gemini is unavailable or configuration is incomplete"),
+        (504, "Gemini generation timed out"),
+    )
+}
 
 
 class Brief(Input):
@@ -159,21 +178,48 @@ def generate(db, instruction, context, schema):
             )
             return schema.model_validate_json(result.text)
     except errors.APIError as exc:
-        if exc.code == 429:
-            response_headers = getattr(exc.response, "headers", {})
+        code = exc.code if isinstance(exc.code, int) else None
+        logger.warning("Gemini API error code=%s output=%s", code, schema.__name__)
+        if code in (429, 500, 502, 503, 504):
+            response_headers = getattr(exc.response, "headers", None) or {}
             retry = response_headers.get("Retry-After", "")
             headers = {"Cache-Control": "no-store"}
             if re.fullmatch(r"[0-9]{1,9}", retry) and int(retry) > 0:
                 headers["Retry-After"] = str(int(retry))
+            if code == 429:
+                raise HTTPException(
+                    429, "Gemini quota exhausted or rate limited", headers=headers
+                ) from None
+            if code == 504:
+                raise HTTPException(
+                    504, "Gemini generation timed out", headers=headers
+                ) from None
             raise HTTPException(
-                429, "Gemini quota exhausted or rate limited", headers=headers
+                503, "Gemini is temporarily unavailable", headers=headers
             ) from None
-        if exc.code in (401, 403, 404):
+        if code in (401, 403, 404):
             raise HTTPException(
                 503, "Check Gemini key permissions and model access"
             ) from None
         raise HTTPException(502, "Gemini rejected the generation request") from None
-    except Exception:  # noqa: BLE001 - keep SDK errors and prompt data private.
+    except httpx.TimeoutException:
+        logger.warning("Gemini request timed out output=%s", schema.__name__)
+        raise HTTPException(
+            504, "Gemini generation timed out", headers={"Cache-Control": "no-store"}
+        ) from None
+    except httpx.TransportError:
+        logger.warning("Gemini transport failure output=%s", schema.__name__)
+        raise HTTPException(
+            503,
+            "Gemini is temporarily unavailable",
+            headers={"Cache-Control": "no-store"},
+        ) from None
+    except Exception as exc:  # noqa: BLE001 - keep SDK errors and prompt data private.
+        logger.warning(
+            "Gemini response failure type=%s output=%s",
+            type(exc).__name__,
+            schema.__name__,
+        )
         raise HTTPException(
             502, "Generation failed or returned invalid structured output"
         ) from None
@@ -221,7 +267,7 @@ def validate(body: Copy, db: DB):
     return guard(body.title + " " + body.content)
 
 
-@router.post("/interactions/classify", response_model=Intent)
+@router.post("/interactions/classify", response_model=Intent, responses=GEMINI_ERRORS)
 def classify(body: Reply, db: DB):
     db.require()
     if re.search(
@@ -300,7 +346,7 @@ def draft(db, brief):
     }
 
 
-@router.post("/content/generate", response_model=out.Post)
+@router.post("/content/generate", response_model=out.Post, responses=GEMINI_ERRORS)
 def create_content(body: Brief, db: DB):
     return db.insert(
         "content_posts",

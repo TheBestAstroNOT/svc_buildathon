@@ -94,7 +94,7 @@ Each rolling 60-second window allows the following requests by default. Change t
 
 Content generation, single follow-ups, campaign batches and AI reply classification share the Gemini budgets. A campaign batch that generates one shared draft uses one attempt. Local rule-based reply classification uses only the ordinary API budget. Each attempted Gemini call consumes capacity and the SDK does not automatically retry it.
 
-Local limits return HTTP 429 with `Retry-After` in seconds, which browser clients can read. Upstream 429s preserve a positive numeric `Retry-After` if Gemini supplies one. These application defaults do not determine Google's project quota. See [Gemini rate limits](https://ai.google.dev/gemini-api/docs/rate-limits).
+Local limits return HTTP 429 with `Retry-After` in seconds, which browser clients can read. Gemini server errors and connection failures return 503. Timeouts return 504. These upstream errors and upstream 429s preserve a positive numeric `Retry-After` if Gemini supplies one. Rejected requests or invalid generated responses can still return 502. The backend logs error codes and categories without prompts, provider response bodies or credentials. These application defaults do not determine Google's project quota. See [Gemini rate limits](https://ai.google.dev/gemini-api/docs/rate-limits).
 
 The budgets run in memory and reset on a process restart. Run one replica with one Uvicorn worker for the configured service-wide budget to apply across Railway. Multiple replicas or workers need a shared limiter. This layer starts counting after Supabase verifies the token. Health, docs and Resend webhooks are outside these budgets.
 

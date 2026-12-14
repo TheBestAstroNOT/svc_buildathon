@@ -12,7 +12,7 @@ from . import responses as out
 from .config import settings
 from .crm import Input, Text
 from .database import DB, Workspace, call
-from .marketing import Brief, Copy, draft, guard
+from .marketing import GEMINI_ERRORS, Brief, Copy, draft, guard
 
 router = APIRouter(tags=["Follow-ups"])
 
@@ -62,7 +62,11 @@ def existing_targets(db, ids):
     }
 
 
-@router.post("/campaigns/{uid}/draft-followups", response_model=out.BatchDrafts)
+@router.post(
+    "/campaigns/{uid}/draft-followups",
+    response_model=out.BatchDrafts,
+    responses=GEMINI_ERRORS,
+)
 def draft_followups(uid: UUID, body: DraftBatch, db: DB):
     """Generate one shared email for a selected group of matching allocations."""
     db.require(owner=True)
@@ -170,7 +174,9 @@ def queue_summary(db: DB):
     )
 
 
-@router.post("/followups/generate", response_model=out.Followup)
+@router.post(
+    "/followups/generate", response_model=out.Followup, responses=GEMINI_ERRORS
+)
 def compose(body: Compose, db: DB):
     db.require(owner=True)
     lead = db.one("leads", lead_uuid=body.lead_uuid)

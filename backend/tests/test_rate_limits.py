@@ -209,6 +209,42 @@ def test_upstream_throttling_preserves_retry_after(providers):
     generate.assert_called_once()
 
 
+@pytest.mark.parametrize(
+    ("code", "status"),
+    [(400, 502), (403, 503), (500, 503), (502, 503), (503, 503), (504, 504)],
+)
+def test_gemini_provider_errors_are_diagnosable_without_leaking_details(
+    providers, caplog, code, status
+):
+    _, _, generate, saved = providers
+    generate.side_effect = APIError(
+        code,
+        {"error": {"message": "private Gemini material"}},
+        httpx.Response(code, headers={"Retry-After": "15"}),
+    )
+    response = classify()
+    assert response.status_code == status
+    assert f"code={code} output=Intent" in caplog.text
+    assert "private Gemini material" not in caplog.text + response.text
+    if code >= 500:
+        assert response.headers["Retry-After"] == "15"
+    generate.assert_called_once()
+    saved.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("failure", "status"), [(httpx.ReadTimeout, 504), (httpx.ConnectError, 503)]
+)
+def test_gemini_transport_errors_are_distinct(providers, failure, status, caplog):
+    _, _, generate, _ = providers
+    generate.side_effect = failure("private network detail")
+    response = classify()
+    assert response.status_code == status
+    assert "private network detail" not in caplog.text + response.text
+    assert "Gemini" in caplog.text
+    generate.assert_called_once()
+
+
 def test_concurrent_attempts_share_atomic_budget():
     budget = rate_limits.RollingBudget()
     limits = {("user", USER): 3, ("workspace", BUSINESS): 8}

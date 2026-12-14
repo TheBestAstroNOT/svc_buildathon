@@ -2634,20 +2634,48 @@
             "description": "Bad Gateway"
           },
           "503": {
+            "description": "Gemini is unavailable or configuration is incomplete",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when Gemini supplies a retry time.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
                 }
               }
-            },
-            "description": "Service Unavailable"
+            }
           },
           "429": {
             "description": "Request budget exhausted or upstream provider rate limited",
             "headers": {
               "Retry-After": {
                 "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Gemini generation timed out",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when Gemini supplies a retry time.",
                 "schema": {
                   "type": "integer",
                   "minimum": 1
@@ -2781,20 +2809,48 @@
             "description": "Bad Gateway"
           },
           "503": {
+            "description": "Gemini is unavailable or configuration is incomplete",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when Gemini supplies a retry time.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
                 }
               }
-            },
-            "description": "Service Unavailable"
+            }
           },
           "429": {
             "description": "Request budget exhausted or upstream provider rate limited",
             "headers": {
               "Retry-After": {
                 "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Gemini generation timed out",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when Gemini supplies a retry time.",
                 "schema": {
                   "type": "integer",
                   "minimum": 1
@@ -5402,20 +5458,48 @@
             "description": "Bad Gateway"
           },
           "503": {
+            "description": "Gemini is unavailable or configuration is incomplete",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when Gemini supplies a retry time.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
                 }
               }
-            },
-            "description": "Service Unavailable"
+            }
           },
           "429": {
             "description": "Request budget exhausted or upstream provider rate limited",
             "headers": {
               "Retry-After": {
                 "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Gemini generation timed out",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when Gemini supplies a retry time.",
                 "schema": {
                   "type": "integer",
                   "minimum": 1
@@ -5828,20 +5912,48 @@
             "description": "Bad Gateway"
           },
           "503": {
+            "description": "Gemini is unavailable or configuration is incomplete",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when Gemini supplies a retry time.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
                 }
               }
-            },
-            "description": "Service Unavailable"
+            }
           },
           "429": {
             "description": "Request budget exhausted or upstream provider rate limited",
             "headers": {
               "Retry-After": {
                 "description": "Seconds before retrying when a retry time is available.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Gemini generation timed out",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when Gemini supplies a retry time.",
                 "schema": {
                   "type": "integer",
                   "minimum": 1
